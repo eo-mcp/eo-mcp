@@ -8,8 +8,13 @@ import os
 import re
 import glob
 from html.parser import HTMLParser
-from bs4 import BeautifulSoup
+
 import pytest
+
+# BeautifulSoup is a dev-only dependency (pip install -e ".[dev]"). Skip this
+# module with a clear reason instead of failing collection when it is absent.
+bs4 = pytest.importorskip("bs4", reason="beautifulsoup4 not installed; install the [dev] extra")
+BeautifulSoup = bs4.BeautifulSoup
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML_PAGES = ["index.html", "docs.html", "methodology.html", "contact.html", "privacy.html", "terms.html"]
