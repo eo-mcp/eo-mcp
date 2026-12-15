@@ -6,7 +6,7 @@ token-heavy Earth Observation pipelines (geocoding -> STAC discovery -> index co
 """
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Union, List, Optional, Dict, Any
 import numpy as np
 from scipy.ndimage import label
@@ -891,6 +891,61 @@ def audit_wildfire_burn(
     return json.dumps(result, indent=2)
 
 
+
+FLOOD_POST_EVENT_WINDOW_DAYS = 20
+
+
+def _scene_datetime(scene) -> datetime:
+    """Parse a STAC result datetime ('2023-09-10 09:29:40Z' or ISO) to a naive UTC datetime."""
+    raw = str(getattr(scene, "datetime", "") or "").strip().replace("Z", "+00:00").replace(" ", "T", 1)
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        parsed = datetime.fromisoformat(raw[:10])
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def _bbox_coverage(scene_bbox, aoi_bbox) -> float:
+    """Fraction of the AOI box area that falls inside the scene footprint box."""
+    try:
+        ix = max(0.0, min(scene_bbox[2], aoi_bbox[2]) - max(scene_bbox[0], aoi_bbox[0]))
+        iy = max(0.0, min(scene_bbox[3], aoi_bbox[3]) - max(scene_bbox[1], aoi_bbox[1]))
+        area = (aoi_bbox[2] - aoi_bbox[0]) * (aoi_bbox[3] - aoi_bbox[1])
+        return float(ix * iy / area) if area > 0 else 0.0
+    except Exception:
+        return 0.0
+
+
+def select_post_event_scene(scenes, event_dt: datetime, aoi_bbox):
+    """Pick the scene to map a flood from.
+
+    Scenes acquired before the event date are never used. Among post-event
+    scenes, a scene whose footprint covers the whole box wins over a partial
+    one; then the earliest acquisition (closest to the flood peak); then the
+    lowest cloud cover. Returns None when no post-event scene exists.
+    """
+    event_day = event_dt.date()
+    ranked = []
+    for scene in scenes or []:
+        try:
+            when = _scene_datetime(scene)
+        except Exception:
+            continue
+        if when.date() < event_day:
+            continue
+        coverage = _bbox_coverage(scene.bbox, aoi_bbox)
+        if coverage <= 0.0:
+            continue
+        cloud = scene.cloud_cover if scene.cloud_cover is not None else 100.0
+        ranked.append(((coverage < 0.99, when, cloud, -coverage), scene))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda pair: pair[0])
+    return ranked[0][1]
+
+
 def detect_flood_inundation(
     location: str,
     flood_date: str,
@@ -937,15 +992,20 @@ def detect_flood_inundation(
         dt = datetime.fromisoformat(flood_date.replace("Z", "").split("T")[0])
     except Exception:
         return json.dumps({"error": f"Could not read flood date '{flood_date}'."})
-    window = f"{(dt - timedelta(days=15)).strftime('%Y-%m-%d')}/{(dt + timedelta(days=15)).strftime('%Y-%m-%d')}"
-    scenes = search_stac_catalog(
+    # Only scenes acquired on or after the event date can show the flood.
+    # Search a post-event window and choose the earliest scene that covers the
+    # box, instead of whichever scene the catalog happens to return first.
+    window = f"{dt.strftime('%Y-%m-%d')}/{(dt + timedelta(days=FLOOD_POST_EVENT_WINDOW_DAYS)).strftime('%Y-%m-%d')}"
+    candidates = search_stac_catalog(
         catalog_url=EARTH_SEARCH_STAC_URL,
         collections=["sentinel-2-l2a"],
         bbox=bbox,
         datetime_range=window,
         max_cloud_cover=30.0,
-        limit=1,
+        limit=50,
     )
+    chosen = select_post_event_scene(candidates, dt, bbox)
+    scenes = [chosen] if chosen is not None else []
     dem_scenes = search_stac_catalog(
         catalog_url=EARTH_SEARCH_STAC_URL,
         collections=["cop-dem-glo-30"],
@@ -955,8 +1015,14 @@ def detect_flood_inundation(
     )
     if not scenes or not dem_scenes:
         return json.dumps({
-            "error": "No Sentinel-2 scene or Copernicus DEM tile for this box. No flood map was computed.",
+            "error": (
+                "No post-event Sentinel-2 scene (cloud < 30%, acquired on or after the flood date) "
+                "or no Copernicus DEM tile for this box. No flood map was computed."
+                if not scenes else
+                "No Copernicus DEM tile for this box. No flood map was computed."
+            ),
             "location": display_name,
+            "flood_date": flood_date,
             "datetime_range": window,
         })
 
@@ -999,6 +1065,8 @@ def detect_flood_inundation(
             "error": f"Flood bands could not be read: {exc}. No flood map was computed.",
             "location": display_name,
         })
+
+    valid_pixel_fraction = round(float(np.mean(np.isfinite(green_arr) & np.isfinite(swir1_arr))), 3)
 
     # 1. Optical MNDWI water extraction: (Green - SWIR1) / (Green + SWIR1)
     denom = green_arr + swir1_arr
@@ -1078,6 +1146,10 @@ def detect_flood_inundation(
         "flood_date": flood_date,
         "sensor": sensor,
         "scene_id": scene_id,
+        "scene_datetime": chosen.datetime,
+        "days_after_event": (_scene_datetime(chosen).date() - dt.date()).days,
+        "scene_aoi_coverage": round(_bbox_coverage(chosen.bbox, bbox), 3),
+        "valid_pixel_fraction": valid_pixel_fraction,
         "dem_scene_id": dem_scene_id,
         "notice": "Water is MNDWI above 0 on the Sentinel-2 window, with steep DEM slopes removed. No cloud mask was applied, and this is not a confirmed flood extent.",
         "slope_threshold_deg": slope_threshold_deg,
