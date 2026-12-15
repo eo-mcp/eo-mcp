@@ -6,7 +6,7 @@ from typing import Dict, List, Any, Optional
 
 # Public Zero-Config STAC Endpoints
 EARTH_SEARCH_STAC_URL = "https://earth-search.aws.element84.com/v1"
-CDSE_STAC_URL = "https://catalogue.dataspace.copernicus.eu/stac"
+CDSE_STAC_URL = "https://stac.dataspace.copernicus.eu/v1"
 PLANETARY_COMPUTER_STAC_URL = "https://planetarycomputer.microsoft.com/api/stac/v1"
 NASA_CMR_STAC_URL = "https://cmr.earthdata.nasa.gov/stac"
 

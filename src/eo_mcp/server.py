@@ -37,7 +37,7 @@ from eo_mcp.core.spectral import (
     calculate_array_stats
 )
 from eo_mcp.core.dem import summarize_terrain
-from eo_mcp.core.sar import linear_to_db, detect_water_mask
+from eo_mcp.core.sar import linear_to_db, detect_water_mask, read_sentinel1_rtc_db
 from eo_mcp.core.maritime import (
     fetch_open_baltic_ais,
     cfar_vessel_detector,
@@ -1161,6 +1161,11 @@ def detect_water_sar(bbox: List[float], datetime_range: str, threshold_db: float
     Perform all-weather surface water and flood inundation mapping using Sentinel-1 C-band SAR radar backscatter.
     Zero-config: Runs out-of-the-box without requiring API keys or user credentials.
 
+    Water is only mapped from radiometrically calibrated backscatter: Sentinel-1 RTC gamma0
+    (Planetary Computer sentinel-1-rtc, read keyless) converted to dB. Uncalibrated GRD digital
+    numbers are never thresholded. If no calibrated scene can be read, the tool says so and
+    lists the scenes the Copernicus Data Space catalog found.
+
     Args:
         bbox: Bounding box [min_lon, min_lat, max_lon, max_lat] in WGS84.
         datetime_range: Acquisition date range (e.g. '2024-06-01/2024-06-30').
@@ -1174,53 +1179,62 @@ def detect_water_sar(bbox: List[float], datetime_range: str, threshold_db: float
     - Bioresita, F., et al. (2018). Remote Sensing, 10(2), 217. DOI: 10.3390/rs10020217
     """
     try:
-        items = search_cdse_sentinel1(bbox=bbox, datetime_range=datetime_range, limit=1)
-        cdse_failed = (not items) or ("error" in items[0])
-        if cdse_failed:
-            # The open Copernicus catalog rejects anonymous search. Earth Search
-            # hosts Sentinel-1 GRD with no account.
-            from eo_mcp.providers.stac import search_stac_catalog
-            from eo_mcp.config import EARTH_SEARCH_STAC_URL
-            earth_error = None
-            try:
-                found = search_stac_catalog(
-                    catalog_url=EARTH_SEARCH_STAC_URL,
-                    collections=["sentinel-1-grd"],
-                    bbox=bbox,
-                    datetime_range=datetime_range,
-                    limit=1,
-                )
-            except Exception as earth_exc:
-                found = []
-                earth_error = str(earth_exc)
-            if found:
-                scene = found[0]
-                return json.dumps({
-                    "status": "scenes_located",
-                    "source": "earth-search sentinel-1-grd",
-                    "scenes": [{
-                        "id": scene.id,
-                        "datetime": scene.datetime,
-                        "bbox": scene.bbox,
-                        "assets": list(scene.assets),
-                        "platform": scene.platform,
-                    }],
-                    "notice": (
-                        "Copernicus Data Space did not return an open scene. "
-                        "This hit is the public Earth Search Sentinel-1 GRD catalog. "
-                        "The VV asset is uncalibrated uint16, so no water mask was applied."
-                    ),
-                    "threshold_db": threshold_db,
-                }, indent=2)
-            cdse_note = items[0]["error"] if items else "Copernicus Data Space returned no scenes."
+        cdse_items = search_cdse_sentinel1(bbox=bbox, datetime_range=datetime_range, limit=5)
+        if cdse_items and "error" in cdse_items[0]:
+            cdse_summary: Any = {"error": cdse_items[0]["error"]}
+        else:
+            cdse_summary = {"scene_count": len(cdse_items), "scenes": [
+                {k: it.get(k) for k in ("id", "datetime", "orbit_state", "polarizations")} for it in cdse_items
+            ]}
+
+        rtc = read_sentinel1_rtc_db(bbox, datetime_range, polarization="vv")
+        if "error" in rtc:
             return json.dumps({
-                "error": "No Sentinel-1 scene was found.",
-                "cdse": cdse_note,
-                "earth_search": earth_error or "no scenes",
+                "status": "not_computed",
+                "error": "No calibrated Sentinel-1 backscatter could be read, so no water mask was computed.",
+                "calibrated_source_error": rtc["error"],
+                "copernicus_data_space": cdse_summary,
+                "notice": (
+                    "Copernicus Data Space GRD pixels need a CDSE login and are uncalibrated digital numbers; "
+                    "they are not thresholded as dB."
+                ),
                 "threshold_db": threshold_db,
             }, indent=2)
 
-        return json.dumps({"status": "scenes_located", "scenes": items}, indent=2)
+        db = rtc["db"]
+        valid = np.isfinite(db)
+        if not np.any(valid):
+            return json.dumps({
+                "status": "not_computed",
+                "error": "The calibrated scene has no valid pixels over this box. No water mask was computed.",
+                "scene": rtc["scene"],
+                "copernicus_data_space": cdse_summary,
+                "threshold_db": threshold_db,
+            }, indent=2)
+
+        _, stats = detect_water_mask(db, threshold_db=threshold_db)
+        pixel_m = rtc["scene"].get("pixel_size_m") or 10.0
+        water_area_km2 = stats["water_pixel_count"] * (pixel_m ** 2) / 1e6
+        return json.dumps({
+            "status": "computed",
+            "source": "Planetary Computer sentinel-1-rtc",
+            "backscatter": "gamma0 (radiometric terrain corrected, calibrated), VV, dB",
+            "scene": rtc["scene"],
+            "threshold_db": threshold_db,
+            "water_coverage_percentage": stats["water_coverage_percentage"],
+            "water_area_km2": round(float(water_area_km2), 3),
+            "water_pixel_count": stats["water_pixel_count"],
+            "total_valid_pixels": stats["total_valid_pixels"],
+            "valid_pixel_fraction": round(float(np.mean(valid)), 3),
+            "mean_backscatter_db": stats["mean_backscatter_db"],
+            "median_backscatter_db": round(float(np.nanmedian(db)), 2),
+            "copernicus_data_space": cdse_summary,
+            "notice": (
+                "Water is VV gamma0 below the threshold on one calibrated RTC scene. Wind-roughened water, "
+                "radar shadow and smooth surfaces (tarmac, dry sand) can be misclassified. This is not a "
+                "confirmed flood extent."
+            ),
+        }, indent=2)
     except Exception as exc:
         return json.dumps({"error": f"SAR detection failed: {str(exc)}"})
 
