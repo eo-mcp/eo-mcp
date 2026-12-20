@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Contact &amp; Telemetry Dispatch — eo-mcp</title>
+  <title>Contact &amp; Telemetry Dispatch - eo-mcp</title>
   <meta name="description" content="Get in touch with the eo-mcp team and maintainer Dr. Moulay Anwar Sounny-Slitine. Direct secure inquiry transmission powered by SounnyForms.">
-  <meta property="og:title" content="Contact — eo-mcp">
+  <meta property="og:title" content="Contact - eo-mcp">
   <meta property="og:description" content="Direct secure transmission to the eo-mcp maintainer powered by SounnyForms.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#fafafa">
@@ -230,6 +230,7 @@
     .pulse-dot {
       width: 6px;
       height: 6px;
+      flex-shrink: 0;
       border-radius: 50%;
       background: var(--accent-bright);
       box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
@@ -503,6 +504,10 @@
       color: var(--ink);
     }
 
+    /* Base desktop hide for mobile controls */
+    .mobile-menu-btn { display: none; }
+    .mobile-drawer { display: none; }
+
     @media (max-width: 768px) {
       .side-rail { display: none; }
       .container { padding: 0 16px; }
@@ -654,12 +659,8 @@
     <div class="container">
       <div class="nav-pill">
         <a href="index.html" class="brand">
-          <div class="brand-icon">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-            </svg>
+          <div class="brand-icon" style="overflow:hidden;background:var(--paper-warm);border:1px solid var(--line);">
+            <img src="assets/eo_mcp_logo.jpg" alt="eo-mcp logo" style="width:100%;height:100%;object-fit:cover;display:block;">
           </div>
           <span>eo-mcp</span>
         </a>
@@ -667,6 +668,9 @@
         <div style="display: flex; align-items: center; gap: 8px;">
           <a href="index.html" class="btn btn-outline btn-secondary-action">
             <span>&larr; Home</span>
+          </a>
+          <a href="workbench.html" class="btn btn-outline btn-secondary-action" style="border-color:#22c55e;color:#15803d;background:#f0fdf4;">
+            <span>Workbench</span>
           </a>
           <a href="docs.html" class="btn btn-outline btn-secondary-action">
             <span>Documentation</span>
@@ -701,6 +705,7 @@
           <li><a href="index.html#comparison">Why eo-mcp</a></li>
           <li><a href="index.html#features">Features &amp; Pipelines</a></li>
           <li><a href="index.html#architecture">Architecture</a></li>
+          <li><a href="workbench.html">Spatial Workbench <span class="link-badge">LIVE</span></a></li>
           <li><a href="docs.html">Documentation</a></li>
           <li><a href="methodology.html">Scientific Methodology</a></li>
           <li><a href="index.html#quickstart">Quickstart</a></li>
@@ -754,11 +759,11 @@
           <div class="form-row">
             <div class="form-group">
               <label for="name">Full Name <span class="req">*</span></label>
-              <input type="text" id="name" name="name" required placeholder="Dr. Sarah Connor" autocomplete="name">
+              <input type="text" id="name" name="name" required placeholder="Dr. Elena Martinez" autocomplete="name">
             </div>
             <div class="form-group">
               <label for="email">Work / Contact Email <span class="req">*</span></label>
-              <input type="email" id="email" name="email" required placeholder="s.connor@lab.edu" autocomplete="email">
+              <input type="email" id="email" name="email" required placeholder="e.martinez@earth-obs.org" autocomplete="email">
             </div>
           </div>
 
@@ -864,11 +869,12 @@
           </svg>
         </div>
         <span>eo-mcp</span>
-        <span style="font-weight: normal; color: var(--ink-faint); margin-left: 8px;">— Contact Dispatch</span>
+        <span style="font-weight: normal; color: var(--ink-faint); margin-left: 8px;"> -  Contact Dispatch</span>
       </div>
 
       <ul class="footer-links">
         <li><a href="index.html">Home</a></li>
+        <li><a href="workbench.html">Spatial Workbench</a></li>
         <li><a href="docs.html">Tools Documentation</a></li>
         <li><a href="methodology.html">Scientific Methodology</a></li>
         <li><a href="https://github.com/eo-mcp/eo-mcp" target="_blank" rel="noopener">GitHub Repository</a></li>

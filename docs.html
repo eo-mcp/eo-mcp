@@ -3,15 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Documentation &amp; Scientific Foundations — eo-mcp</title>
+  <title>Documentation &amp; Scientific Foundations - eo-mcp</title>
   <meta name="description" content="Technical documentation, physical principles, mathematical formulations, and satellite sensor specifications for the open-source Agentic Earth Observation Protocol (eo-mcp).">
-  <meta property="og:title" content="eo-mcp — Tools Reference &amp; Scientific Foundations">
+  <meta property="og:title" content="eo-mcp - Tools Reference &amp; Scientific Foundations">
   <meta property="og:description" content="Comprehensive documentation of eo-mcp tools, satellite band mathematics, sensor physics, and scientific literature.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#fafafa">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:ital,wght@0,300..900;1,300..900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
   
   <style>
     :root {
@@ -134,6 +137,7 @@
     .pulse-dot {
       width: 7px;
       height: 7px;
+      flex-shrink: 0;
       border-radius: 50%;
       background: var(--accent);
       box-shadow: 0 0 0 0 var(--accent-glow);
@@ -828,6 +832,36 @@
       color: var(--ink);
     }
 
+    /* Complete 55-Tool Interactive Directory */
+    .catalog-controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+    .catalog-search {
+      flex: 1; min-width: 220px; padding: 9px 14px; border: 1px solid var(--line);
+      border-radius: var(--radius-pill); background: var(--bone); font-size: 14px; color: var(--ink);
+    }
+    .catalog-filter {
+      padding: 9px 14px; border: 1px solid var(--line); border-radius: var(--radius-pill);
+      background: var(--bone); font-size: 13.5px; color: var(--ink); font-weight: 600;
+    }
+    .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+    .cat-card {
+      background: var(--bone); border: 1px solid var(--line); border-radius: var(--radius-sm);
+      padding: 16px; display: flex; flex-direction: column; gap: 8px;
+      box-shadow: var(--shadow-sm);
+    }
+    .cat-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .cat-card-name { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--ink); word-break: break-word; }
+    .cat-badge {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; padding: 2px 7px;
+      border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; white-space: nowrap;
+    }
+    .cat-badge.browser { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .cat-card-desc { font-size: 13px; color: var(--ink-soft); line-height: 1.45; }
+    .cat-card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line-soft); font-size: 12px; }
+    .cat-card-foot a { color: #15803d; font-weight: 700; text-decoration: none; }
+    .cat-card-foot a:hover { text-decoration: underline; }
+    .cat-schema summary { cursor: pointer; font-family: var(--font-mono); font-size: 11px; color: var(--ink-mute); font-weight: 600; }
+    .cat-schema pre { background: #18181b; color: #e4e4e7; padding: 10px; border-radius: 6px; font-size: 11px; margin-top: 6px; max-height: 200px; overflow: auto; }
+
     @media (max-width: 992px) {
       .docs-grid {
         grid-template-columns: 1fr;
@@ -866,7 +900,7 @@
     }
     .mobile-menu-btn:hover, .mobile-menu-btn:focus-visible {
       background: var(--paper-warm);
-      border-color: var(--line-dark);
+      border-color: var(--line-hover);
     }
     .mobile-menu-btn svg {
       display: block;
@@ -1015,6 +1049,7 @@
         </a>
 
         <ul class="nav-menu">
+          <li><a href="workbench.html" class="nav-link" style="color:#15803d;font-weight:700;">Workbench</a></li>
           <li><a href="index.html#demo" class="nav-link">Interactive Demo</a></li>
           <li><a href="index.html#comparison" class="nav-link">Why eo-mcp</a></li>
           <li class="nav-dropdown">
@@ -1103,9 +1138,15 @@
             <span>Get Started</span>
           </a>
           <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav-drawer">
-            <span class="hamburger-bar"></span>
-            <span class="hamburger-bar"></span>
-            <span class="hamburger-bar"></span>
+            <svg class="icon-hamburger" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+            <svg class="icon-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
           </button>
         </div>
       </nav>
@@ -1113,6 +1154,7 @@
       <!-- Mobile Navigation Drawer -->
       <div class="mobile-drawer" id="mobile-nav-drawer" aria-hidden="true">
         <ul class="mobile-drawer-links">
+          <li><a href="workbench.html">Spatial Workbench <span class="link-badge">LIVE</span></a></li>
           <li><a href="index.html#demo">Interactive Demo</a></li>
           <li><a href="index.html#comparison">Why eo-mcp</a></li>
           <li><a href="index.html#features">Features &amp; Pipelines</a></li>
@@ -1143,8 +1185,12 @@
       <div class="docs-badge">Technical Reference &amp; Physical Foundations</div>
       <h1>Tools Reference &amp; Scientific Foundations</h1>
       <p>
-        Detailed documentation of all nineteen <code>eo-mcp</code> tools, explaining their execution workflows, input parameters, underlying radiative transfer physics, mathematical formulations, and peer-reviewed scientific citations.
+        Complete technical documentation for all <strong>55 registered <code>eo-mcp</code> tools</strong> across 9 categories plus <strong>280 spectral indices</strong>, covering execution workflows, input schemas, radiative transfer physics, mathematical formulations, and peer-reviewed citations.
       </p>
+      <div class="cross-ref-banner" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+        <span>Try any of the 55 tools interactively with live STAC footprints, DEM profiles, and your local <code>eo-mcp serve</code> bridge.</span>
+        <a href="workbench.html" class="btn btn-dark" style="padding:7px 15px;font-size:12.5px;">Launch Spatial Workbench &rarr;</a>
+      </div>
       <div class="cross-ref-banner">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
         <span>Looking for comprehensive radiative transfer physics, mathematical proofs, and complete peer-reviewed literature? See our <a href="methodology.html">Scientific Methodology &amp; Mathematical Foundations &rarr;</a></span>
@@ -1161,6 +1207,7 @@
         <div class="sidebar-group">
           <div class="sidebar-heading">Architecture</div>
           <ul class="sidebar-links">
+            <li><a href="#complete-catalog">All 55 Tools Directory</a></li>
             <li><a href="#arch-overview">Overview &amp; Protocol</a></li>
             <li><a href="#cog-streaming">Cloud COG Streaming</a></li>
           </ul>
@@ -1181,6 +1228,9 @@
             <li><a href="#tool-thermal"><code>analyze_urban_heat_island</code></a></li>
             <li><a href="#tool-burn"><code>calculate_burn_severity</code></a></li>
             <li><a href="#tool-wildfire"><code>detect_active_wildfires</code></a></li>
+            <li><a href="#tool-sar-wildfire-fusion"><code>fuse_sar_optical_wildfire</code></a></li>
+            <li><a href="#tool-autonomous-response"><code>simulate_autonomous_wildfire_response</code></a></li>
+            <li><a href="#tool-wildfire-intelligence-wf"><code>fuse_sar_wildfire_intelligence</code></a></li>
           </ul>
         </div>
 
@@ -1579,6 +1629,88 @@
                   <div class="formula-caption">Fire Radiative Power (Wooster et al., 2005). Measures the instantaneous rate of convective and radiative thermal energy release, directly proportional to biomass combustion rates (kg/sec).</div>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- fuse_sar_optical_wildfire -->
+          <div class="tool-card" id="tool-sar-wildfire-fusion">
+            <div class="tool-header">
+              <div class="tool-title-wrap">
+                <span class="tool-tag zero-config">Zero-Config</span>
+                <span class="tool-title">fuse_sar_optical_wildfire</span>
+              </div>
+              <span class="tool-signature">Sentinel-1 C-Band SAR + Sentinel-2 MSI + VIIRS 375m</span>
+            </div>
+            <div class="tool-body">
+              <p class="tool-desc">
+                All-weather multi-sensor wildfire fusion combining C-band active microwave radar backscatter, InSAR coherence drop, and FIRMS thermal radiometry to penetrate dense cloud and pyrocumulonimbus smoke columns with calibrated Bayesian uncertainty bounds.
+              </p>
+              <a href="methodology.html#thermal-wildfires" class="methodology-link-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12h5l3 7 4-14 3 7h5"></path></svg>
+                <span>Mathematical Foundations: Microwave SAR &amp; Optical Wildfire Fusion &rarr;</span>
+              </a>
+
+              <div class="science-box">
+                <h4>All-Weather Microwave Penetration &amp; InSAR Coherence Loss</h4>
+                <p>
+                  Active C-band microwave pulses (5.405 GHz, \(\lambda \approx 5.55\,\text{cm}\)) pass unattenuated through meteorological cloud layers and aerosol smoke plumes. Wildfire foliage combustion eliminates tree canopy volume scattering, inducing severe interferometric coherence decorrelation (\(\Delta \gamma \ge 0.30\)) and cross-polarization backscatter drop (\(\Delta \sigma^0_{VH} \le -2.5\,\text{dB}\)).
+                </p>
+                <div class="formula-card">
+                  <div class="formula-math">P(\text{Active Fire} \mid \text{SAR}, \text{Thermal}, \text{Opt}) = \frac{w_{SAR} P_{SAR} + w_{T} P_{T} + w_{Opt} P_{Opt}}{w_{SAR} + w_{T} + w_{Opt}}</div>
+                  <div class="formula-caption">Probabilistic Multi-Sensor Bayesian Fusion. Under heavy cloud obscuration (\(C > 50\%\)), optical weights adaptively transfer to 100% cloud-penetrating radar backscatter and thermal core radiance.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- simulate_autonomous_wildfire_response -->
+          <div class="tool-card" id="tool-autonomous-response">
+            <div class="tool-header">
+              <div class="tool-title-wrap">
+                <span class="tool-tag zero-config">Autonomous C2</span>
+                <span class="tool-title">simulate_autonomous_wildfire_response</span>
+              </div>
+              <span class="tool-signature">1,000 km² Operational Envelope &amp; 10-Minute Suppression Gate</span>
+            </div>
+            <div class="tool-body">
+              <p class="tool-desc">
+                Simulates autonomous drone swarm initial attack suppression and evaluates the mission against the 10-minute suppression gate standard across a 1,000 km² envelope. Computes ingress vectors, cold-foam extinguishing payload sizing, and automated decoy fire discrimination.
+              </p>
+              <a href="methodology.html#thermal-wildfires" class="methodology-link-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12h5l3 7 4-14 3 7h5"></path></svg>
+                <span>Operational Standards: 10-Minute Suppression Gate &amp; Drone Swarms &rarr;</span>
+              </a>
+
+              <div class="science-box">
+                <h4>Initial Attack Response Gate Budgeting</h4>
+                <p>
+                  Initial attack success is governed by the critical 10-minute window (\(600\,\text{seconds}\)) from physical ignition. Autonomous drone swarms stationed at distributed forward operating launch pods execute high-speed transit and sub-meter suppressant delivery.
+                </p>
+                <div class="formula-card">
+                  <div class="formula-math">t_{\text{mission}} = t_{\text{detection}} + \frac{d_{\text{target}}}{v_{\text{cruise}}} \le 600\,\text{s} \qquad \Longrightarrow \qquad \text{Knockdown Gate Valid}</div>
+                  <div class="formula-caption">10-Minute Autonomous Suppression Gate (Plucinski, 2019). Dispatches cold-foam suppression agent sized to Fire Radiative Power while autonomously rejecting non-threat decoy controlled burns.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- fuse_sar_wildfire_intelligence -->
+          <div class="tool-card" id="tool-wildfire-intelligence-wf">
+            <div class="tool-header">
+              <div class="tool-title-wrap">
+                <span class="tool-tag zero-config">Turnkey Workflow</span>
+                <span class="tool-title">fuse_sar_wildfire_intelligence</span>
+              </div>
+              <span class="tool-signature">Ergonomic Workflow (SAR + Optical + Swarm C2 Dispatch)</span>
+            </div>
+            <div class="tool-body">
+              <p class="tool-desc">
+                Single-call ergonomic operation bundling geocoding, FIRMS thermal anomaly ingestion, Sentinel-1 all-weather microwave penetration modeling, differential smoke plume discrimination, probabilistic uncertainty indices, and autonomous drone swarm 10-minute suppression gate telemetry with publication-grade visual artifacts.
+              </p>
+              <a href="methodology.html#thermal-wildfires" class="methodology-link-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12h5l3 7 4-14 3 7h5"></path></svg>
+                <span>End-to-End Workflow Architecture: Wildfire Intelligence Pipeline &rarr;</span>
+              </a>
             </div>
           </div>
         </section>
@@ -2092,6 +2224,23 @@
           </div>
         </section>
 
+        <!-- Complete 55-Tool Interactive Directory -->
+        <section id="complete-catalog" class="doc-section">
+          <div class="doc-section-header">
+            <h2>Complete 55-Tool Schema Directory</h2>
+            <p>Auto-generated directly from <code>eo_mcp.server</code> and <code>eo_mcp.registry</code>. Filter by category or keyword, inspect JSON input schemas, and launch tools straight inside the Spatial Workbench (local bridge command: <code>eo-mcp serve --open</code>).</p>
+          </div>
+          <div class="catalog-controls">
+            <input id="docs-catalog-search" class="catalog-search" type="search" placeholder="Search all 55 tools (e.g. gee_, wildfire, water_quality, opera)...">
+            <select id="docs-catalog-category" class="catalog-filter">
+              <option value="">All 9 Categories (55)</option>
+            </select>
+          </div>
+          <div id="docs-catalog-grid" class="catalog-grid">
+            <div style="color:var(--ink-mute);font-size:14px;">Loading auto-generated catalog...</div>
+          </div>
+        </section>
+
         <!-- Scientific Literature References -->
         <section id="references" class="doc-section">
           <div class="doc-section-header">
@@ -2147,11 +2296,12 @@
   <footer>
     <div class="container footer-inner">
       <div>
-        <strong>eo-mcp</strong> — The Open Source Agentic Earth Observation Protocol.
+        <strong>eo-mcp</strong> - The Open Source Agentic Earth Observation Protocol.
       </div>
 
       <ul class="footer-links">
         <li><a href="index.html">Home</a></li>
+        <li><a href="workbench.html">Workbench</a></li>
         <li><a href="docs.html">Documentation</a></li>
         <li><a href="methodology.html">Methodology</a></li>
         <li><a href="https://github.com/eo-mcp/eo-mcp" target="_blank" rel="noopener">GitHub</a></li>
@@ -2168,7 +2318,76 @@
     </div>
   </footer>
 
+  <script src="assets/tools-catalog.js"></script>
   <script>
+    // Initialize KaTeX auto-render on docs.html
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false,
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+        });
+      }
+      if (typeof katex === 'object' && typeof katex.render === 'function') {
+        document.querySelectorAll('.formula-math').forEach(el => {
+          const raw = el.textContent.trim();
+          if (raw && !el.querySelector('.katex') && (raw.includes('\\') || raw.includes('_{') || raw.includes('^'))) {
+            try {
+              katex.render(raw, el, { displayMode: true, throwOnError: false });
+            } catch (_e) {}
+          }
+        });
+      }
+
+      // Hydrate Complete 55-Tool Schema Directory
+      const cat = window.EO_MCP_TOOLS_CATALOG;
+      const grid = document.getElementById('docs-catalog-grid');
+      const searchEl = document.getElementById('docs-catalog-search');
+      const catEl = document.getElementById('docs-catalog-category');
+      if (cat && grid && searchEl && catEl) {
+        catEl.innerHTML = `<option value="">All ${cat.category_count} Categories (${cat.tool_count})</option>` +
+          cat.categories.map(c => `<option value="${c.key}">${c.label} (${c.count})</option>`).join('');
+
+        const render = () => {
+          const q = searchEl.value.trim().toLowerCase();
+          const sel = catEl.value.trim();
+          const hits = cat.tools.filter(t => {
+            if (sel && !t.categories.includes(sel)) return false;
+            if (!q) return true;
+            return t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
+          });
+          const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          grid.innerHTML = hits.map(t => {
+            const isBrowser = t.runtime === 'browser';
+            return `<div class="cat-card">
+              <div class="cat-card-head">
+                <span class="cat-card-name">${esc(t.name)}</span>
+                <span class="cat-badge ${isBrowser ? 'browser' : ''}">${isBrowser ? 'BROWSER + PY' : esc(t.category.toUpperCase())}</span>
+              </div>
+              <div class="cat-card-desc">${esc(t.description)}</div>
+              <details class="cat-schema">
+                <summary>View JSON Input Schema</summary>
+                <pre>${esc(JSON.stringify(t.input_schema, null, 2))}</pre>
+              </details>
+              <div class="cat-card-foot">
+                <span style="color:var(--ink-faint);font-family:var(--font-mono);font-size:11px;">${esc(t.category_label)}</span>
+                <a href="workbench.html?tool=${encodeURIComponent(t.name)}">Run in Workbench &rarr;</a>
+              </div>
+            </div>`;
+          }).join('') || '<div style="color:var(--ink-mute);font-size:14px;">No tools match your search.</div>';
+        };
+        searchEl.addEventListener('input', render);
+        catEl.addEventListener('change', render);
+        render();
+      }
+    });
+
     // Copy code snippet helper
     function copySnippet(button) {
       const codeBox = button.closest('.code-box');

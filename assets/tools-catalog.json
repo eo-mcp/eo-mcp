@@ -1,0 +1,3130 @@
+{
+  "name": "eo-mcp",
+  "version": "0.1.0",
+  "tool_count": 55,
+  "browser_tool_count": 7,
+  "spectral_index_count": 280,
+  "category_count": 9,
+  "categories": [
+    {
+      "key": "workflows",
+      "label": "Ergonomic Workflows",
+      "description": "Ergonomic composite workflows bundling multi-step tasks (geocoding, search, analytics, pipeline execution) into single token-efficient calls.",
+      "count": 11
+    },
+    {
+      "key": "core",
+      "label": "Core & STAC Discovery",
+      "description": "Fundamental spatial and STAC catalog discovery primitives.",
+      "count": 5
+    },
+    {
+      "key": "spectral",
+      "label": "Spectral & Terrain",
+      "description": "Spectral index computation, SAR radar backscatter, and elevation profile extraction.",
+      "count": 5
+    },
+    {
+      "key": "hazards",
+      "label": "Planetary Hazards",
+      "description": "Planetary hazard assessment: sea level rise, wildfires, burn severity, coastal erosion, and OPERA alerts.",
+      "count": 9
+    },
+    {
+      "key": "climate",
+      "label": "Climate & Agriculture",
+      "description": "Long-term climate, environmental, and agricultural monitoring.",
+      "count": 4
+    },
+    {
+      "key": "maritime",
+      "label": "Maritime Surveillance",
+      "description": "Maritime domain awareness, radar vessel detection, and AIS correlation.",
+      "count": 1
+    },
+    {
+      "key": "advanced",
+      "label": "Scripting, Auth & SQL",
+      "description": "Advanced code execution, authenticated data access, and credential management.",
+      "count": 11
+    },
+    {
+      "key": "geolibre",
+      "label": "GeoLibre & Interactive Maps",
+      "description": "GeoLibre & MapLibre visual GIS integration, interactive HTML map generation, project export, and spatial SQL.",
+      "count": 3
+    },
+    {
+      "key": "earth_engine",
+      "label": "Google Earth Engine",
+      "description": "Planetary Google Earth Engine workflows: 50-year multi-sensor temporal composites, spectral indices, zonal statistics, raster masking, threshold area, training polygon sampling, and scientific factuality auditing.",
+      "count": 11
+    }
+  ],
+  "tools": [
+    {
+      "name": "analyze_coastal_erosion",
+      "category": "hazards",
+      "category_label": "Planetary Hazards",
+      "categories": [
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Quantify coastal shoreline retreat and erosion rates (m/year) between two observation dates using automated MNDWI waterlines and DSAS baseline transects conforming to USGS DSAS and EU Climate Adaptation standards. Zero-config: Multi-temporal analysis on open Sentinel-2 archives. No credentials or API keys required.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "historical_date_range": {
+            "title": "Historical Date Range",
+            "type": "string"
+          },
+          "recent_date_range": {
+            "title": "Recent Date Range",
+            "type": "string"
+          },
+          "transect_sample_step": {
+            "default": 5,
+            "title": "Transect Sample Step",
+            "type": "integer"
+          },
+          "collection": {
+            "default": "sentinel-2-l2a",
+            "title": "Collection",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox",
+          "historical_date_range",
+          "recent_date_range"
+        ],
+        "title": "analyze_coastal_erosionArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -2.85,
+          56.32,
+          -2.75,
+          56.38
+        ],
+        "historical_date_range": "2019-05-01/2019-08-31",
+        "recent_date_range": "2024-05-01/2024-08-31",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp coastal-erosion --bbox -2.85 56.32 -2.75 56.38"
+    },
+    {
+      "name": "analyze_coastal_water_quality",
+      "category": "hazards",
+      "category_label": "Planetary Hazards",
+      "categories": [
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Evaluate coastal water quality, eutrophication, harmful algal blooms (HABs), and turbidity. Computes NDCI (chlorophyll-a), NDTI (turbidity), SPM (suspended solids), and thermal plumes. Conforms to the EU Water Framework Directive (2000/60/EC) and Marine Strategy Framework Directive.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "2024-06-01/2024-06-30",
+            "title": "Datetime Range"
+          },
+          "collection": {
+            "default": "sentinel-2-l2a",
+            "title": "Collection",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "analyze_coastal_water_qualityArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          22.7,
+          38.8,
+          22.95,
+          38.95
+        ],
+        "datetime_range": "2024-06-01/2024-06-30",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp water-quality --bbox 22.70 38.80 22.95 38.95"
+    },
+    {
+      "name": "analyze_reservoir_drought",
+      "category": "climate",
+      "category_label": "Climate & Agriculture",
+      "categories": [
+        "climate"
+      ],
+      "runtime": "python",
+      "description": "Analyze reservoir surface water shrinkage and drought dynamics using multi-temporal optical imagery and EC JRC Global Surface Water parameters. Zero-config: Multi-year surface water depletion analysis. No credentials or API keys required.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "historical_year": {
+            "default": 2019,
+            "title": "Historical Year",
+            "type": "integer"
+          },
+          "recent_year": {
+            "default": 2024,
+            "title": "Recent Year",
+            "type": "integer"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "analyze_reservoir_droughtArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -4.5,
+          37.5,
+          -4.0,
+          38.0
+        ],
+        "historical_year": 2019,
+        "recent_year": 2024,
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp drought --bbox -4.5 37.5 -4.0 38.0"
+    },
+    {
+      "name": "analyze_urban_heat_island",
+      "category": "climate",
+      "category_label": "Climate & Agriculture",
+      "categories": [
+        "climate"
+      ],
+      "runtime": "python",
+      "description": "Compute Land Surface Temperature (LST in °C) and map Urban Heat Island (UHI) microclimate hotspots using Landsat 8/9 Thermal Infrared (TIRS Band 10) and NDVI-derived surface emissivity. Zero-config: Streams public Landsat surface reflectance and thermal data without credentials.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "default": "2024-06-01/2024-08-31",
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "analyze_urban_heat_islandArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          2.25,
+          48.82,
+          2.35,
+          48.9
+        ],
+        "datetime_range": "2024-06-01/2024-08-31",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp urban-heat --bbox 2.25 48.82 2.35 48.90"
+    },
+    {
+      "name": "analyze_zonal_change",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Vector-Centric Zonal Change Engine (Python from Space & GEE-MCP Pattern). Aggregates multi-temporal satellite observations across real-world vector polygons (OpenStreetMap parks, farms, protected lands, or user-supplied GeoJSON).",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "epoch1_date": {
+            "title": "Epoch1 Date",
+            "type": "string"
+          },
+          "epoch2_date": {
+            "title": "Epoch2 Date",
+            "type": "string"
+          },
+          "osm_tag": {
+            "default": "leisure=park",
+            "title": "Osm Tag",
+            "type": "string"
+          },
+          "spectral_index": {
+            "default": "NDVI",
+            "title": "Spectral Index",
+            "type": "string"
+          },
+          "geojson_input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Geojson Input"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "output_dir": {
+            "default": "./eo_outputs",
+            "title": "Output Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "epoch1_date",
+          "epoch2_date"
+        ],
+        "title": "analyze_zonal_changeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Valencia, Spain",
+        "epoch1_date": "2023-06-01/2023-06-30",
+        "epoch2_date": "2024-06-01/2024-06-30"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'analyze_zonal_change' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "assess_disaster_damage",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows",
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Multi-Hazard Disaster & Conflict Damage Assessment Engine (xBD / Copernicus EMS Aligned). Evaluates structural destruction, flood washouts, or wildfire burn damage using SAR backscatter drops (Sentinel-1) or optical index differencing (Sentinel-2 dNBR/dNDBI).",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "pre_event_date": {
+            "title": "Pre Event Date",
+            "type": "string"
+          },
+          "post_event_date": {
+            "title": "Post Event Date",
+            "type": "string"
+          },
+          "hazard_type": {
+            "default": "general",
+            "title": "Hazard Type",
+            "type": "string"
+          },
+          "sensor": {
+            "default": "sentinel1_sar",
+            "title": "Sensor",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "output_dir": {
+            "default": "./eo_outputs",
+            "title": "Output Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "pre_event_date",
+          "post_event_date"
+        ],
+        "title": "assess_disaster_damageArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Thessaly, Greece",
+        "hazard_type": "flood"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'assess_disaster_damage' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "assess_location_hazard",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Ergonomic All-in-One Planetary Hazard Assessment (\"Create with Compute\" pattern). Bundles geocoding, STAC discovery, optimal scene filtering, and specialized hazard modeling into a single turnkey call. Replaces 4-6 manual tool calls.",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "hazard_type": {
+            "title": "Hazard Type",
+            "type": "string"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Datetime Range"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "water_level_rise_m": {
+            "default": 1.0,
+            "title": "Water Level Rise M",
+            "type": "number"
+          },
+          "storm_surge_m": {
+            "default": 0.0,
+            "title": "Storm Surge M",
+            "type": "number"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scenario"
+          },
+          "days": {
+            "default": 2,
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "location",
+          "hazard_type"
+        ],
+        "title": "assess_location_hazardArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Valencia, Spain",
+        "hazard_type": "flood_inundation",
+        "format": "summary",
+        "water_level_rise_m": 1.5
+      },
+      "cli_example": "eo-mcp hazard \"Valencia, Spain\" --type flood_inundation"
+    },
+    {
+      "name": "audit_wildfire_burn",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows",
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Turnkey Wildfire Burn Severity & Perimeter Audit (\"Create with Compute\" pattern). Bundles geocoding, multi-temporal pre/post fire Sentinel-2/Landsat scene discovery, differential Normalized Burn Ratio (dNBR) calculation, USGS 6-tier severity classification, burned area quantification (hectares & acres), scar perimeter vectorization, and visual map generat...",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "fire_date": {
+            "title": "Fire Date",
+            "type": "string"
+          },
+          "collection": {
+            "default": "sentinel-2-l2a",
+            "title": "Collection",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "pixel_size_m": {
+            "default": 10.0,
+            "title": "Pixel Size M",
+            "type": "number"
+          },
+          "output_dir": {
+            "default": "./eo_outputs",
+            "title": "Output Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "fire_date"
+        ],
+        "title": "audit_wildfire_burnArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Rhodes, Greece",
+        "fire_date": "2023-07-22",
+        "collection": "sentinel-2-l2a",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'audit_wildfire_burn' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "calculate_burn_severity",
+      "category": "hazards",
+      "category_label": "Planetary Hazards",
+      "categories": [
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Quantify post-fire burn severity and vegetation destruction using the Normalized Burn Ratio Difference (dNBR) from pre-fire and post-fire Sentinel-2 (NIR B08 and SWIR22 B12) observations. Zero-config: Streams public COG tiles without credentials. Classifies according to USGS & EFFIS fire standards.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "pre_fire_date_range": {
+            "title": "Pre Fire Date Range",
+            "type": "string"
+          },
+          "post_fire_date_range": {
+            "title": "Post Fire Date Range",
+            "type": "string"
+          },
+          "collection": {
+            "default": "sentinel-2-l2a",
+            "title": "Collection",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox",
+          "pre_fire_date_range",
+          "post_fire_date_range"
+        ],
+        "title": "calculate_burn_severityArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -120.2,
+          38.6,
+          -120.0,
+          38.8
+        ],
+        "pre_fire_date_range": "2023-06-01/2023-06-30",
+        "post_fire_date_range": "2023-08-01/2023-08-31",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp burn-severity --bbox -120.2 38.6 -120.0 38.8"
+    },
+    {
+      "name": "calculate_spectral_index",
+      "category": "spectral",
+      "category_label": "Spectral & Terrain",
+      "categories": [
+        "spectral"
+      ],
+      "runtime": "python",
+      "description": "Autonomously stream satellite bands via Cloud-Optimized GeoTIFF HTTP range reads and compute a spectral index (NDVI, NDWI, NBR, or EVI) for an Area of Interest (AOI). Zero-config: Streams public COG bands via open HTTP range reads. No API keys or Copernicus account required.",
+      "input_schema": {
+        "properties": {
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "string"
+          },
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "max_cloud_cover": {
+            "default": 15.0,
+            "title": "Max Cloud Cover",
+            "type": "number"
+          }
+        },
+        "required": [
+          "collection",
+          "index",
+          "bbox",
+          "datetime_range"
+        ],
+        "title": "calculate_spectral_indexArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "collection": "sentinel-2-l2a",
+        "index": "NDVI",
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ],
+        "datetime_range": "2024-06-01/2024-06-30"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'calculate_spectral_index' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "compute_custom_spectral_index",
+      "category": "spectral",
+      "category_label": "Spectral & Terrain",
+      "categories": [
+        "spectral"
+      ],
+      "runtime": "python",
+      "description": "Compute any peer-reviewed index from the 200+ Awesome Spectral Indices (ASI) catalog. Streams only required Cloud-Optimized GeoTIFF bands and evaluates the AST formula.",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "index_name": {
+            "title": "Index Name",
+            "type": "string"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Datetime Range"
+          },
+          "platform": {
+            "default": "sentinel-2",
+            "title": "Platform",
+            "type": "string"
+          },
+          "custom_params": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custom Params"
+          }
+        },
+        "required": [
+          "location",
+          "index_name"
+        ],
+        "title": "compute_custom_spectral_indexArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "datetime_range": "2024-06-01/2024-06-30"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'compute_custom_spectral_index' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "compute_temporal_composite",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Compute a multi-temporal raster composite across satellite observation passes (GEE-MCP Pattern).",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "method": {
+            "default": "median",
+            "title": "Method",
+            "type": "string"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Datetime Range"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "title": "compute_temporal_compositeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "datetime_range": "2024-06-01/2024-08-31"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'compute_temporal_composite' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "configure_credentials",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Dynamically configure optional credentials for government satellite providers (CDSE, NASA Earthdata, Planetary Computer, FIRMS). Optional: standard zero-config public access works out-of-the-box without credentials. Providing credentials unlocks official full-granule archive downloads and higher rate limits.",
+      "input_schema": {
+        "properties": {
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Username"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Password"
+          },
+          "token_or_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Token Or Key"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "configure_credentialsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "provider": "cdse"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'configure_credentials' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "describe_pipeline_recipe",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Retrieve the detailed configuration, parameters, and step sequence for a pipeline recipe.",
+      "input_schema": {
+        "properties": {
+          "recipe_name": {
+            "title": "Recipe Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipe_name"
+        ],
+        "title": "describe_pipeline_recipeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "recipe_name": "compound_wildfire_runoff_risk"
+      },
+      "cli_example": "eo-mcp pipeline describe compound_wildfire_runoff_risk"
+    },
+    {
+      "name": "detect_active_wildfires",
+      "category": "hazards",
+      "category_label": "Planetary Hazards",
+      "categories": [
+        "hazards"
+      ],
+      "runtime": "browser",
+      "description": "Detect active wildfires and thermal anomalies from open NASA FIRMS feeds (VIIRS / MODIS) and delineate clustered fire perimeters with Fire Radiative Power (MW) and fire danger classification. Zero-config: Uses open NASA FIRMS feeds. No credentials or API keys required.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "days": {
+            "default": 2,
+            "title": "Days",
+            "type": "integer"
+          },
+          "source": {
+            "default": "VIIRS_NOAA20_NRT",
+            "title": "Source",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "detect_active_wildfiresArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -120.5,
+          38.5,
+          -120.0,
+          39.0
+        ],
+        "days": 2,
+        "source": "VIIRS_NOAA20_NRT",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp wildfires --bbox -120.5 38.5 -120.0 39.0 --days 2"
+    },
+    {
+      "name": "detect_dark_vessels",
+      "category": "maritime",
+      "category_label": "Maritime Surveillance",
+      "categories": [
+        "maritime"
+      ],
+      "runtime": "python",
+      "description": "Detect maritime vessels in Sentinel-1 SAR imagery and correlate them with open AIS transponder data to flag unreported 'Dark Vessels' conforming to European Maritime Security and MSFD Descriptor 8 standards. Zero-config: Queries public Sentinel-1 and open AIS telemetry without credentials or API keys.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "ais_source": {
+            "default": "open_baltic_api",
+            "title": "Ais Source",
+            "type": "string"
+          },
+          "pfa_factor": {
+            "default": 3.2,
+            "title": "Pfa Factor",
+            "type": "number"
+          },
+          "sea_state": {
+            "default": "auto",
+            "title": "Sea State",
+            "type": "string"
+          },
+          "custom_ais_records": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custom Ais Records"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox",
+          "datetime_range"
+        ],
+        "title": "detect_dark_vesselsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          24.5,
+          59.8,
+          25.2,
+          60.2
+        ],
+        "datetime_range": "2024-06-01/2024-06-30",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp dark-vessels --bbox 24.5 59.8 25.2 60.2"
+    },
+    {
+      "name": "detect_flood_inundation",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows",
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Turnkey Flood Inundation Mapping & DEM Slope False-Positive Rejection (\"Create with Compute\" pattern). Bundles geocoding, multi-temporal water extraction (Sentinel-1 SAR / optical MNDWI), Copernicus DEM Horn (1981) central-difference slope terrain filtering (> 5.0° shadow rejection), permanent water baseline separation, inundated land area quantification,...",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "flood_date": {
+            "title": "Flood Date",
+            "type": "string"
+          },
+          "sensor": {
+            "default": "auto",
+            "title": "Sensor",
+            "type": "string"
+          },
+          "slope_threshold_deg": {
+            "default": 5.0,
+            "title": "Slope Threshold Deg",
+            "type": "number"
+          },
+          "pre_event_date_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pre Event Date Range"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "output_dir": {
+            "default": "./eo_outputs",
+            "title": "Output Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "flood_date"
+        ],
+        "title": "detect_flood_inundationArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Thessaly, Greece",
+        "flood_date": "2023-09-07",
+        "sensor": "auto",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'detect_flood_inundation' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "detect_planetary_change",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Universal Multi-Temporal Planetary Change Detection Tool (Awesome-RS-CD Aligned). Implements foundational change detection methods from remote sensing literature: 1. 'index_diff': Bitemporal difference using any of 200+ Awesome Spectral Indices (NDVI, MNDWI, NDBI, NDRE, BSI). 2. 'cva': Change Vector Analysis calculating multi-spectral Euclidean magnitude...",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "epoch1_date": {
+            "title": "Epoch1 Date",
+            "type": "string"
+          },
+          "epoch2_date": {
+            "title": "Epoch2 Date",
+            "type": "string"
+          },
+          "method": {
+            "default": "index_diff",
+            "title": "Method",
+            "type": "string"
+          },
+          "spectral_index": {
+            "default": "NDVI",
+            "title": "Spectral Index",
+            "type": "string"
+          },
+          "min_patch_ha": {
+            "default": 0.5,
+            "title": "Min Patch Ha",
+            "type": "number"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "output_dir": {
+            "default": "./eo_outputs",
+            "title": "Output Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "epoch1_date",
+          "epoch2_date"
+        ],
+        "title": "detect_planetary_changeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Valencia, Spain",
+        "epoch1_date": "2023-06-01/2023-06-30",
+        "epoch2_date": "2024-06-01/2024-06-30",
+        "method": "index_diff",
+        "spectral_index": "NDVI"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'detect_planetary_change' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "detect_vegetation_change",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Turnkey Dual-Epoch Vegetation Change & Deforestation Anomaly Detection (\"Create with Compute\" pattern). Bundles geocoding, multi-temporal optical scene discovery across two epochs, spectral vegetation index differencing (Delta NDVI / Delta EVI), percentage change quantification, clearing/greening threshold anomaly masking, contiguous anomaly patch cluster...",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "epoch1_date": {
+            "title": "Epoch1 Date",
+            "type": "string"
+          },
+          "epoch2_date": {
+            "title": "Epoch2 Date",
+            "type": "string"
+          },
+          "index": {
+            "default": "NDVI",
+            "title": "Index",
+            "type": "string"
+          },
+          "loss_threshold": {
+            "default": -0.15,
+            "title": "Loss Threshold",
+            "type": "number"
+          },
+          "gain_threshold": {
+            "default": 0.15,
+            "title": "Gain Threshold",
+            "type": "number"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "output_dir": {
+            "default": "./eo_outputs",
+            "title": "Output Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "epoch1_date",
+          "epoch2_date"
+        ],
+        "title": "detect_vegetation_changeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Valencia, Spain",
+        "epoch1_date": "2023-06-01/2023-06-30",
+        "epoch2_date": "2024-06-01/2024-06-30",
+        "index": "NDVI"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'detect_vegetation_change' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "detect_water_sar",
+      "category": "spectral",
+      "category_label": "Spectral & Terrain",
+      "categories": [
+        "spectral"
+      ],
+      "runtime": "python",
+      "description": "Perform all-weather surface water and flood inundation mapping using Sentinel-1 C-band SAR radar backscatter. Zero-config: Runs out-of-the-box without requiring API keys or user credentials.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "threshold_db": {
+            "default": -16.0,
+            "title": "Threshold Db",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bbox",
+          "datetime_range"
+        ],
+        "title": "detect_water_sarArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -95.5,
+          29.85,
+          -95.2,
+          30.1
+        ],
+        "datetime_range": "2024-06-01/2024-06-30",
+        "threshold_db": -16.0
+      },
+      "cli_example": "eo-mcp  # MCP tool 'detect_water_sar' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "discover_eo_tools",
+      "category": "core",
+      "category_label": "Core & STAC Discovery",
+      "categories": [
+        "core"
+      ],
+      "runtime": "browser",
+      "description": "Search and progressively discover eo-mcp tools across categories. Implements the client-side progressive discovery pattern (search, inspect, execute) recommended for modern MCP clients (Claude Code, Codex, Cursor, Antigravity).",
+      "input_schema": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Category"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          }
+        },
+        "title": "discover_eo_toolsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "category": "hazards"
+      },
+      "cli_example": "eo-mcp tools --category hazards"
+    },
+    {
+      "name": "download_copernicus_granule",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Generate an authenticated download URL and curl command to download an official full Sentinel/Copernicus product package from the Copernicus Data Space Ecosystem (CDSE). Requires CDSE credentials (username/password) configured via environment variables or configure_credentials().",
+      "input_schema": {
+        "properties": {
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id"
+        ],
+        "title": "download_copernicus_granuleArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "product_id": "S2A_MSIL2A_20240615T105031_N0510_R051_T30SYJ_20240615T163012"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'download_copernicus_granule' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "environmental_site_audit",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Ergonomic Composite Environmental Site Audit (\"Create with Compute\" pattern). Produces a holistic environmental and climate scorecard for any city or region: 1. Vegetation Vitality (NDVI stats & canopy vigor) 2. Surface Water & Moisture (NDWI stats) 3. Topography & Elevation Dynamics (Copernicus DEM min/mean/max/slope) 4. Thermal & Flood Hazard Vulnerabil...",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "2024-06-01/2024-08-31",
+            "title": "Datetime Range"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "title": "environmental_site_auditArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Valencia, Spain",
+        "datetime_range": "2024-06-01/2024-08-31",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp audit \"Valencia, Spain\""
+    },
+    {
+      "name": "eo_geocode",
+      "category": "core",
+      "category_label": "Core & STAC Discovery",
+      "categories": [
+        "core"
+      ],
+      "runtime": "browser",
+      "description": "Geocode a natural language place name into a standard WGS84 bounding box.",
+      "input_schema": {
+        "properties": {
+          "place_name": {
+            "title": "Place Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place_name"
+        ],
+        "title": "eo_geocodeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "place_name": ""
+      },
+      "cli_example": "eo-mcp  # MCP tool 'eo_geocode' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "export_geolibre_project",
+      "category": "geolibre",
+      "category_label": "GeoLibre & Interactive Maps",
+      "categories": [
+        "geolibre"
+      ],
+      "runtime": "python",
+      "description": "Export a native GeoLibre project configuration file (.geolibre / .json). Allows one-click importing of eo-mcp analysis layers directly into GeoLibre Desktop (Tauri) or Web (geolibre.app).",
+      "input_schema": {
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "layers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Layers"
+          },
+          "output_json_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Json Path"
+          },
+          "basemap_theme": {
+            "default": "dark",
+            "title": "Basemap Theme",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "bbox"
+        ],
+        "title": "export_geolibre_projectArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "title": "Valencia GeoLibre Project",
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ],
+        "basemap_theme": "dark"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'export_geolibre_project' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "export_interactive_map",
+      "category": "geolibre",
+      "category_label": "GeoLibre & Interactive Maps",
+      "categories": [
+        "geolibre"
+      ],
+      "runtime": "python",
+      "description": "Generate a standalone interactive MapLibre GL JS HTML application from hazard results. Bridges eo-mcp planetary analytics with rich client-side GIS visualization (compatible with GeoLibre).",
+      "input_schema": {
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "geojson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Geojson"
+          },
+          "hazard_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hazard Type"
+          },
+          "output_html_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Html Path"
+          }
+        },
+        "required": [
+          "title",
+          "bbox"
+        ],
+        "title": "export_interactive_mapArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "title": "Valencia EO Overview",
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ],
+        "hazard_type": "general"
+      },
+      "cli_example": "eo-mcp export-map --title \"Valencia EO\" --bbox -0.42 39.42 -0.32 39.50"
+    },
+    {
+      "name": "gee_audit_factuality",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Audit Earth Engine scientific assumptions and generate a declarative Mermaid processing pipeline. Surfaces potential scientific risks (TOA vs SR calibration, cross-sensor spectral differences, composite reducer smoothing, terrain shadow misclassifications) and creates questions for domain experts.",
+      "input_schema": {
+        "properties": {
+          "composite_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Composite Id"
+          },
+          "sensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensor"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Year"
+          },
+          "reducer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reducer"
+          },
+          "indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Indices"
+          }
+        },
+        "title": "gee_audit_factualityArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "composite_id": "comp_01"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_audit_factuality' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_build_composite",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Build a cloud-masked, harmonized multi-sensor composite with automated fallback ladder. Automatically selects the optimal sensor for the calendar year: - Landsat 1-5 MSS (1972-1984) at 60m - Landsat 5 TM (1984-2012) at 30m - Landsat 7 ETM+ (1999-2021) at 30m - Landsat 8/9 OLI (2013-present) at 30m - Sentinel-2 MSI (2015-present) at 10m",
+      "input_schema": {
+        "properties": {
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox"
+          },
+          "aoi_geojson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Aoi Geojson"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lon"
+          },
+          "radius_m": {
+            "default": 10000.0,
+            "title": "Radius M",
+            "type": "number"
+          },
+          "season_start_month": {
+            "default": 1,
+            "title": "Season Start Month",
+            "type": "integer"
+          },
+          "season_end_month": {
+            "default": 12,
+            "title": "Season End Month",
+            "type": "integer"
+          },
+          "method": {
+            "default": "median",
+            "title": "Method",
+            "type": "string"
+          },
+          "min_scenes": {
+            "default": 3,
+            "title": "Min Scenes",
+            "type": "integer"
+          },
+          "max_cloud_cover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Cloud Cover"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "title": "gee_build_compositeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ]
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_build_composite' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_catalog_search",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Instant keyword search across 880+ Google Earth Engine public datasets. Searches titles, tags, IDs, and providers using a fast cached index. Does not require prior authentication.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "gee_catalog_searchArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "query": "Sentinel-2"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_catalog_search' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_compute_indices",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Add spectral indices or evaluate custom band math on a registered GEE composite. Supported standard indices: NDVI, SAVI, EVI, NDMI, NBR, NDWI, NDBI, NDRE, CIre, GreenRed, BlueGreenNIR. Automatically checks band availability for the active sensor era and reports any skipped indices. Alternatively, evaluates arbitrary band math expressions (e.g. '(NIR - Red...",
+      "input_schema": {
+        "properties": {
+          "composite_id": {
+            "title": "Composite Id",
+            "type": "string"
+          },
+          "indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Indices"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expression"
+          },
+          "output_band_name": {
+            "default": "custom_index",
+            "title": "Output Band Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "composite_id"
+        ],
+        "title": "gee_compute_indicesArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "composite_id": "comp_01",
+        "indices": [
+          "NDVI",
+          "NDWI",
+          "NBR"
+        ]
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_compute_indices' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_execute_code",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Run arbitrary Python code using the Earth Engine API for custom planetary workflows. The execution escape hatch: full 'ee' access for datasets, custom reducers, or spatial modeling not covered by standard typed tools. Pre-imported variables: 'ee', 'json'. Assign your final output to a variable named 'result' or print() values to stdout.",
+      "input_schema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "gee_execute_codeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "code": "print('Earth Engine sandbox ready')"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_execute_code' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_init",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Initialize Google Earth Engine session for planetary compute. Call this once per session before invoking other GEE tools. Resolves credentials via direct project_id, service_account_key, environment variables (GEE_PROJECT, GOOGLE_APPLICATION_CREDENTIALS), or cached credentials from 'earthengine authenticate'.",
+      "input_schema": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
+          },
+          "service_account_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Service Account Key"
+          }
+        },
+        "title": "gee_initArguments",
+        "type": "object"
+      },
+      "example_args": {},
+      "cli_example": "eo-mcp  # MCP tool 'gee_init' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_mask_by_raster",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Apply an ancillary raster mask to an active composite. Examples: - Mask by elevation: mask_dataset_id='COPERNICUS/DEM/GLO30', mask_band='DEM', mask_min=0, mask_max=500 - Mask by slope: mask_dataset_id='USGS/SRTMGL1_003', mask_band='elevation' - Mask by land cover class: mask_dataset_id='ESA/WorldCover/v200', mask_band='Map', mask_min=10, mask_max=10 (Tree...",
+      "input_schema": {
+        "properties": {
+          "composite_id": {
+            "title": "Composite Id",
+            "type": "string"
+          },
+          "mask_dataset_id": {
+            "title": "Mask Dataset Id",
+            "type": "string"
+          },
+          "mask_band": {
+            "title": "Mask Band",
+            "type": "string"
+          },
+          "mask_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mask Min"
+          },
+          "mask_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mask Max"
+          }
+        },
+        "required": [
+          "composite_id",
+          "mask_dataset_id",
+          "mask_band"
+        ],
+        "title": "gee_mask_by_rasterArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "composite_id": "comp_01"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_mask_by_raster' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_sample_polygons",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Auto-generate labeled reference polygons from categorical land cover products for ML training. Samples homogeneous pixel patches of categorical datasets (e.g. ESA WorldCover 10m) and generates square polygon bounding boxes per class code.",
+      "input_schema": {
+        "properties": {
+          "dataset_id": {
+            "default": "ESA/WorldCover/v200",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "band": {
+            "default": "Map",
+            "title": "Band",
+            "type": "string"
+          },
+          "class_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Class Values"
+          },
+          "class_labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Class Labels"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox"
+          },
+          "aoi_geojson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Aoi Geojson"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lon"
+          },
+          "radius_m": {
+            "default": 10000.0,
+            "title": "Radius M",
+            "type": "number"
+          },
+          "points_per_class": {
+            "default": 6,
+            "title": "Points Per Class",
+            "type": "integer"
+          },
+          "polygon_size_m": {
+            "default": 180.0,
+            "title": "Polygon Size M",
+            "type": "number"
+          }
+        },
+        "title": "gee_sample_polygonsArguments",
+        "type": "object"
+      },
+      "example_args": {},
+      "cli_example": "eo-mcp  # MCP tool 'gee_sample_polygons' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_threshold_area",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Quantify geodesic surface area (km2 and m2) meeting a threshold condition. Uses ee.Image.pixelArea() to account for ellipsoidal earth curvature. Computes exact square kilometers, square meters, and percentage of the total region. Commonly used for water surface extent (NDWI > 0.1), flood extent, or burn area.",
+      "input_schema": {
+        "properties": {
+          "composite_id": {
+            "title": "Composite Id",
+            "type": "string"
+          },
+          "band_name": {
+            "title": "Band Name",
+            "type": "string"
+          },
+          "operator": {
+            "title": "Operator",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scale"
+          }
+        },
+        "required": [
+          "composite_id",
+          "band_name",
+          "operator",
+          "threshold"
+        ],
+        "title": "gee_threshold_areaArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "composite_id": "comp_01",
+        "threshold": 0.4
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_threshold_area' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_thumbnail",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Generate an authentic high-resolution PNG thumbnail URL directly from Earth Engine. Adheres strictly to the Deterministic Scientific Visual Mandate (Zero AI Hallucinations). Displays real satellite pixels. Defaults to natural True Color (Red, Green, Blue). For single-band indices (e.g. ['NDVI']), specify min_val/max_val and optional hex palette.",
+      "input_schema": {
+        "properties": {
+          "composite_id": {
+            "title": "Composite Id",
+            "type": "string"
+          },
+          "bands": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bands"
+          },
+          "min_val": {
+            "default": 0.0,
+            "title": "Min Val",
+            "type": "number"
+          },
+          "max_val": {
+            "default": 0.3,
+            "title": "Max Val",
+            "type": "number"
+          },
+          "palette": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Palette"
+          },
+          "dimensions": {
+            "default": 720,
+            "title": "Dimensions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "composite_id"
+        ],
+        "title": "gee_thumbnailArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "composite_id": "comp_01"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_thumbnail' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "gee_zonal_stats",
+      "category": "earth_engine",
+      "category_label": "Google Earth Engine",
+      "categories": [
+        "earth_engine"
+      ],
+      "runtime": "python",
+      "description": "Compute multi-reducer zonal summary statistics over the composite region. Combines multiple reducers (mean, median, min, max, stdDev, sum, count) into a single server-side GEE reduction call.",
+      "input_schema": {
+        "properties": {
+          "composite_id": {
+            "title": "Composite Id",
+            "type": "string"
+          },
+          "reducers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reducers"
+          },
+          "bands": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bands"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scale"
+          }
+        },
+        "required": [
+          "composite_id"
+        ],
+        "title": "gee_zonal_statsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "composite_id": "comp_01"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'gee_zonal_stats' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "generate_pipeline_mermaid",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Generate an abstract Mermaid execution graph for a geospatial analysis pipeline (GEE-MCP Pattern).",
+      "input_schema": {
+        "properties": {
+          "pipeline_spec": {
+            "title": "Pipeline Spec",
+            "type": "string"
+          },
+          "direction": {
+            "default": "TD",
+            "title": "Direction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pipeline_spec"
+        ],
+        "title": "generate_pipeline_mermaidArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "pipeline_spec": ""
+      },
+      "cli_example": "eo-mcp  # MCP tool 'generate_pipeline_mermaid' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "generate_script",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Generate an agentic geospatial Python script for custom Earth Observation pipelines.",
+      "input_schema": {
+        "properties": {
+          "task_type": {
+            "title": "Task Type",
+            "type": "string"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prompt"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Datetime Range"
+          },
+          "mode": {
+            "default": "standalone",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_type"
+        ],
+        "title": "generate_scriptArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "task_type": "coastal_water_quality",
+        "bbox": [
+          22.7,
+          38.8,
+          22.95,
+          38.95
+        ],
+        "datetime_range": "2024-06-01/2024-06-30",
+        "mode": "standalone"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'generate_script' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "get_credential_status",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Inspect the current status of all satellite provider credentials, zero-config mode, and active capabilities.",
+      "input_schema": {
+        "properties": {},
+        "title": "get_credential_statusArguments",
+        "type": "object"
+      },
+      "example_args": {},
+      "cli_example": "eo-mcp auth status"
+    },
+    {
+      "name": "get_elevation_profile",
+      "category": "spectral",
+      "category_label": "Spectral & Terrain",
+      "categories": [
+        "spectral"
+      ],
+      "runtime": "browser",
+      "description": "Extract digital elevation (in meters) and terrain slope from the gold-standard Copernicus DEM GLO-30. Zero-config: Queries Copernicus DEM GLO-30 from open AWS STAC. No API keys or credentials required.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "calculate_slope": {
+            "default": true,
+            "title": "Calculate Slope",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "get_elevation_profileArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          6.8,
+          45.8,
+          6.95,
+          45.95
+        ],
+        "calculate_slope": true
+      },
+      "cli_example": "eo-mcp  # MCP tool 'get_elevation_profile' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "list_pipeline_recipes",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "List available pre-built compound hazard and multi-spectral pipeline recipes.",
+      "input_schema": {
+        "properties": {},
+        "title": "list_pipeline_recipesArguments",
+        "type": "object"
+      },
+      "example_args": {},
+      "cli_example": "eo-mcp pipeline list"
+    },
+    {
+      "name": "list_supported_collections",
+      "category": "core",
+      "category_label": "Core & STAC Discovery",
+      "categories": [
+        "core"
+      ],
+      "runtime": "browser",
+      "description": "List all supported open satellite collections, spatial resolutions, available spectral bands, and STAC sources.",
+      "input_schema": {
+        "properties": {},
+        "title": "list_supported_collectionsArguments",
+        "type": "object"
+      },
+      "example_args": {},
+      "cli_example": "eo-mcp  # MCP tool 'list_supported_collections' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "monitor_atmospheric_emissions",
+      "category": "climate",
+      "category_label": "Climate & Agriculture",
+      "categories": [
+        "climate"
+      ],
+      "runtime": "python",
+      "description": "Monitor atmospheric trace gas emissions (NO2, SO2, CO, CH4 Methane) using Sentinel-5P TROPOMI tropospheric column densities correlated with open OpenAQ ground station validation. Zero-config: Uses open Sentinel-5P & OpenAQ telemetry. No API keys or credentials required.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "gas": {
+            "default": "NO2",
+            "title": "Gas",
+            "type": "string"
+          },
+          "datetime_range": {
+            "default": "2024-06-01/2024-06-30",
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "monitor_atmospheric_emissionsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          2.2,
+          48.7,
+          2.5,
+          49.0
+        ],
+        "gas": "NO2",
+        "datetime_range": "2024-06-01/2024-06-30",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp emissions --bbox 2.2 48.7 2.5 49.0 --gas NO2"
+    },
+    {
+      "name": "monitor_crop_phenology",
+      "category": "climate",
+      "category_label": "Climate & Agriculture",
+      "categories": [
+        "climate"
+      ],
+      "runtime": "python",
+      "description": "Monitor agricultural crop phenology, growth trajectories, and vegetative anomalies across seasonal cycles. Tracks Start of Season (SOS), Peak of Season (POS), End of Season (EOS), and drought stress vs baseline. Zero-config: Automatically samples cloud-free Sentinel-2 observations across the agricultural calendar.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "year": {
+            "default": 2024,
+            "title": "Year",
+            "type": "integer"
+          },
+          "crop_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Type"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "monitor_crop_phenologyArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -4.5,
+          37.5,
+          -4.3,
+          37.7
+        ],
+        "year": 2024,
+        "crop_type": "Olives",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp crop-phenology --bbox -4.5 37.5 -4.3 37.7 --year 2024"
+    },
+    {
+      "name": "query_nasa_opera",
+      "category": "core",
+      "category_label": "Core & STAC Discovery",
+      "categories": [
+        "core",
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Search and inspect NASA JPL OPERA (Observational Products for End-Users from Remote Sensing Analysis) datasets. Supported Products: - 'dswx': Dynamic Surface Water Extent from HLS (30m). Delineates open water, partial water, and flooded vegetation. - 'dist': Surface Disturbance Alert from HLS (30m). Detects vegetation loss, wildfire scars, and deforestati...",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "product_type": {
+            "default": "dswx",
+            "title": "Product Type",
+            "type": "string"
+          },
+          "max_cloud_cover": {
+            "default": 20.0,
+            "title": "Max Cloud Cover",
+            "type": "number"
+          },
+          "limit": {
+            "default": 5,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox",
+          "datetime_range"
+        ],
+        "title": "query_nasa_operaArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ],
+        "datetime_range": "2024-06-01/2024-06-30",
+        "product_type": "dswx"
+      },
+      "cli_example": "eo-mcp opera --product dswx --bbox -0.42 39.42 -0.32 39.50"
+    },
+    {
+      "name": "query_spatial_sql",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced",
+        "geolibre"
+      ],
+      "runtime": "python",
+      "description": "Execute spatial SQL queries on GeoJSON FeatureCollections or tabular geospatial metadata. Modeled after GeoLibre's DuckDB Spatial query panel.",
+      "input_schema": {
+        "properties": {
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "geojson": {
+            "title": "Geojson",
+            "type": "string"
+          },
+          "table_name": {
+            "default": "features",
+            "title": "Table Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql",
+          "geojson"
+        ],
+        "title": "query_spatial_sqlArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "sql": "SELECT COUNT(*) AS feature_count FROM features"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'query_spatial_sql' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "query_spectral_indices",
+      "category": "spectral",
+      "category_label": "Spectral & Terrain",
+      "categories": [
+        "spectral"
+      ],
+      "runtime": "browser",
+      "description": "Query and search the Awesome Spectral Indices (ASI) 200+ catalog. Empowers AI agents to look up peer-reviewed spectral indices across domains (vegetation, water, burn, urban, soil, snow, kernel) and platforms (Sentinel-2, Landsat-8/9).",
+      "input_schema": {
+        "properties": {
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Domain"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Platform"
+          }
+        },
+        "title": "query_spectral_indicesArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "domain": "water",
+        "query": "NDWI"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'query_spectral_indices' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "run_geospatial_script",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Execute an arbitrary agent-generated Python geospatial processing script. The sandbox comes pre-loaded with `rasterio`, `numpy` (as `np`), `shapely`, and standard mathematical tools.",
+      "input_schema": {
+        "properties": {
+          "script_code": {
+            "title": "Script Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "script_code"
+        ],
+        "title": "run_geospatial_scriptArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "script_code": "import numpy as np\nresult = {'status': 'ok', 'ndvi_mean': 0.71}"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'run_geospatial_script' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "run_pipeline",
+      "category": "workflows",
+      "category_label": "Ergonomic Workflows",
+      "categories": [
+        "workflows"
+      ],
+      "runtime": "python",
+      "description": "Execute a declarative multi-step Earth Observation processing pipeline or pre-built recipe. Empowers users and AI agents to compose custom multi-hazard workflows without self-hosted infrastructure.",
+      "input_schema": {
+        "properties": {
+          "spec": {
+            "title": "Spec",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parameters"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "title": "run_pipelineArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "spec": "compound_wildfire_runoff_risk",
+        "location": "Rhodes, Greece",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp pipeline run --recipe compound_wildfire_runoff_risk --location \"Rhodes, Greece\""
+    },
+    {
+      "name": "run_script",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Execute an agent-generated geospatial Python script in a secure in-memory sandbox. Pre-loaded with numpy, rasterio, shapely.",
+      "input_schema": {
+        "properties": {
+          "script_code": {
+            "title": "Script Code",
+            "type": "string"
+          },
+          "custom_context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custom Context"
+          }
+        },
+        "required": [
+          "script_code"
+        ],
+        "title": "run_scriptArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "script_code": "import numpy as np\nresult = {'mean': float(np.mean([0.2, 0.5, 0.8]))}"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'run_script' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "simulate_sea_level_rise",
+      "category": "hazards",
+      "category_label": "Planetary Hazards",
+      "categories": [
+        "hazards"
+      ],
+      "runtime": "python",
+      "description": "Simulate coastal sea-level rise and storm surge inundation using Copernicus DEM GLO-30 and hydrologically connected flood-fill modeling conforming to the EU Floods Directive (2007/60/EC Art. 6). Zero-config: Streams Copernicus DEM GLO-30 from open AWS STAC. No API keys or credentials required.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "water_level_rise_m": {
+            "default": 1.0,
+            "title": "Water Level Rise M",
+            "type": "number"
+          },
+          "storm_surge_m": {
+            "default": 0.0,
+            "title": "Storm Surge M",
+            "type": "number"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scenario"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "simulate_sea_level_riseArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          22.8,
+          38.6,
+          23.2,
+          38.9
+        ],
+        "water_level_rise_m": 1.0,
+        "storm_surge_m": 0.5,
+        "scenario": "SSP2-4.5",
+        "format": "summary"
+      },
+      "cli_example": "eo-mcp sea-level-rise --bbox 22.8 38.6 23.2 38.9 --rise 1.0"
+    },
+    {
+      "name": "stac_search",
+      "category": "core",
+      "category_label": "Core & STAC Discovery",
+      "categories": [
+        "core"
+      ],
+      "runtime": "browser",
+      "description": "Search free STAC catalogs for available satellite scenes matching spatial, temporal, and cloud criteria. Zero-config: Queries public STAC endpoints with zero credentials or API keys required. Token-optimized: Defaults to compact agent response mode (< 2,500 chars for 5 scenes).",
+      "input_schema": {
+        "properties": {
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Collections",
+            "type": "array"
+          },
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "title": "Datetime Range",
+            "type": "string"
+          },
+          "max_cloud_cover": {
+            "default": 20.0,
+            "title": "Max Cloud Cover",
+            "type": "number"
+          },
+          "catalog_url": {
+            "default": "https://earth-search.aws.element84.com/v1",
+            "title": "Catalog Url",
+            "type": "string"
+          },
+          "limit": {
+            "default": 5,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "compact": {
+            "default": true,
+            "title": "Compact",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "collections",
+          "bbox",
+          "datetime_range"
+        ],
+        "title": "stac_searchArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ],
+        "datetime_range": "2024-06-01/2024-06-30",
+        "collections": [
+          "sentinel-2-l2a"
+        ],
+        "max_cloud_cover": 20.0,
+        "limit": 5
+      },
+      "cli_example": "eo-mcp  # MCP tool 'stac_search' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "synthesize_pipeline_code",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Transpile a declarative compound hazard pipeline recipe into an executable Python script.",
+      "input_schema": {
+        "properties": {
+          "recipe_name": {
+            "title": "Recipe Name",
+            "type": "string"
+          },
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "datetime_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Datetime Range"
+          },
+          "output_format": {
+            "default": "standalone",
+            "title": "Output Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipe_name",
+          "bbox"
+        ],
+        "title": "synthesize_pipeline_codeArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "recipe_name": "",
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ]
+      },
+      "cli_example": "eo-mcp  # MCP tool 'synthesize_pipeline_code' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "validate_script",
+      "category": "advanced",
+      "category_label": "Scripting, Auth & SQL",
+      "categories": [
+        "advanced"
+      ],
+      "runtime": "python",
+      "description": "Validate Python script using Abstract Syntax Tree (AST) static analysis. Enforces security guardrails (blocks prohibited modules, dangerous executions).",
+      "input_schema": {
+        "properties": {
+          "script_code": {
+            "title": "Script Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "script_code"
+        ],
+        "title": "validate_scriptArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "script_code": "import numpy as np\nmean_val = float(np.mean([0.2, 0.5, 0.8]))"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'validate_script' via stdio or eo-mcp serve"
+    }
+  ]
+}

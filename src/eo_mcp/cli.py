@@ -786,6 +786,19 @@ def cli_pipeline(args):
             print(res)
 
 
+def cli_serve(args):
+    """Start the hardened local HTTP bridge for the EO Spatial Workbench."""
+    from eo_mcp.workbench_server import run_workbench_server
+    run_workbench_server(
+        host=args.host,
+        port=args.port,
+        output_dir=args.output_dir,
+        token=args.token,
+        allow_origins=args.allow_origin or (),
+        open_browser=args.open,
+    )
+
+
 def app():
     parser = argparse.ArgumentParser(
         prog="eo-mcp",
@@ -801,6 +814,13 @@ def app():
 
     # Standard commands
     subparsers.add_parser("run", help="Start the MCP server on stdio (default)")
+    p_serve = subparsers.add_parser("serve", help="Start local HTTP bridge for the EO Spatial Workbench")
+    p_serve.add_argument("--host", type=str, default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    p_serve.add_argument("--port", type=int, default=8765, help="Port (default: 8765)")
+    p_serve.add_argument("--output-dir", type=str, default=None, help="Directory for deterministic visual outputs")
+    p_serve.add_argument("--token", type=str, default=None, help="Custom Bearer token (min 16 chars; random if omitted)")
+    p_serve.add_argument("--allow-origin", action="append", default=[], help="Extra allowed browser origin (repeatable)")
+    p_serve.add_argument("--open", action="store_true", help="Open workbench.html in your default browser")
     subparsers.add_parser("test", help="Test live STAC connectivity and raster streaming")
     subparsers.add_parser("claude", help="Display Claude Desktop configuration snippet")
     subparsers.add_parser("doctor", help="Run full environment & STAC diagnostics, check zero-config status")
@@ -947,7 +967,9 @@ def app():
     if args.profile:
         os.environ["EO_MCP_PROFILE"] = args.profile
 
-    if args.command == "test":
+    if args.command == "serve":
+        cli_serve(args)
+    elif args.command == "test":
         sys.exit(0 if test_connectivity() else 1)
     elif args.command == "doctor":
         run_doctor()

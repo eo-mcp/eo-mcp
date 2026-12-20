@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy Policy — eo-mcp</title>
+  <title>Privacy Policy - eo-mcp</title>
   <meta name="description" content="Privacy Policy for eo-mcp, the open-source Model Context Protocol for Planetary Earth Observation.">
-  <meta property="og:title" content="Privacy Policy — eo-mcp">
-  <meta property="og:description" content="Privacy Policy for eo-mcp — zero telemetry, local agent execution, and direct public STAC queries.">
+  <meta property="og:title" content="Privacy Policy - eo-mcp">
+  <meta property="og:description" content="Privacy Policy for eo-mcp - zero telemetry, local agent execution, and direct public STAC queries.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#fafafa">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -197,6 +197,15 @@
       background: #f4f4f5;
     }
 
+    .btn-dark {
+      background: var(--ink);
+      color: #fff;
+      border: 1px solid var(--ink);
+    }
+    .btn-dark:hover {
+      background: #333;
+    }
+
     /* Legal Header */
     .legal-header {
       padding: 60px 0 40px;
@@ -317,6 +326,10 @@
     .footer-links a:hover {
       color: var(--ink);
     }
+
+    /* Base desktop hide for mobile controls */
+    .mobile-menu-btn { display: none; }
+    .mobile-drawer { display: none; }
 
     @media (max-width: 768px) {
       .side-rail { display: none; }
@@ -463,7 +476,7 @@
     <div class="container topbar-inner">
       <div>Open Source Geospatial AI Protocol</div>
       <div>Privacy Policy</div>
-      <div>Effective: September 2024</div>
+      <div>Effective: December 2026</div>
     </div>
   </div>
 
@@ -472,12 +485,8 @@
     <div class="container">
       <nav class="nav-pill" aria-label="Main navigation">
         <a href="index.html" class="brand">
-          <div class="brand-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-            </svg>
+          <div class="brand-icon" style="overflow:hidden;background:var(--paper-warm);border:1px solid var(--line);">
+            <img src="assets/eo_mcp_logo.jpg" alt="eo-mcp logo" style="width:100%;height:100%;object-fit:cover;display:block;">
           </div>
           <span>eo-mcp</span>
         </a>
@@ -485,6 +494,9 @@
         <div style="display: flex; align-items: center; gap: 8px;">
           <a href="index.html" class="btn btn-outline btn-secondary-action">
             <span>&larr; Home</span>
+          </a>
+          <a href="workbench.html" class="btn btn-outline btn-secondary-action" style="border-color:#22c55e;color:#15803d;background:#f0fdf4;">
+            <span>Workbench</span>
           </a>
           <a href="docs.html" class="btn btn-outline btn-secondary-action">
             <span>Documentation</span>
@@ -507,6 +519,7 @@
           <li><a href="index.html#comparison">Why eo-mcp</a></li>
           <li><a href="index.html#features">Features &amp; Pipelines</a></li>
           <li><a href="index.html#architecture">Architecture</a></li>
+          <li><a href="workbench.html">Spatial Workbench <span class="link-badge">LIVE</span></a></li>
           <li><a href="docs.html">Documentation</a></li>
           <li><a href="methodology.html">Scientific Methodology</a></li>
           <li><a href="index.html#quickstart">Quickstart</a></li>
@@ -535,7 +548,7 @@
       </div>
       <h1 class="legal-title">Privacy Policy</h1>
       <div class="legal-meta">
-        Last updated: September 11, 2024 &bull; Version 1.0 &bull; Applies to eo-mcp website and open-source protocol
+        Last updated: December 2026 &bull; Version 1.1 &bull; Applies to eo-mcp website, Spatial Workbench, and open-source protocol
       </div>
     </div>
 
@@ -585,7 +598,7 @@
     <section class="legal-section">
       <h2><span class="sec-num">04</span> Credentials &amp; Environment Variables</h2>
       <p>
-        Certain optional features—such as direct full-granule downloads from the Copernicus Data Space Ecosystem—may utilize user-provided credentials (e.g., <code>CDSE_USERNAME</code> and <code>CDSE_PASSWORD</code>).
+        Certain optional features - such as direct full-granule downloads from the Copernicus Data Space Ecosystem - may utilize user-provided credentials (e.g., <code>CDSE_USERNAME</code> and <code>CDSE_PASSWORD</code>).
       </p>
       <ul>
         <li>All credentials are read exclusively from your local environment variables or client configuration.</li>
@@ -641,6 +654,7 @@
 
       <ul class="footer-links">
         <li><a href="index.html">Home</a></li>
+        <li><a href="workbench.html">Spatial Workbench</a></li>
         <li><a href="docs.html">Tools Documentation</a></li>
         <li><a href="https://github.com/eo-mcp/eo-mcp" target="_blank" rel="noopener">GitHub Repository</a></li>
         <li><a href="contact.html">Contact</a></li>

@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 import pytest
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HTML_PAGES = ["index.html", "docs.html", "methodology.html", "contact.html", "privacy.html", "terms.html"]
+HTML_PAGES = ["index.html", "workbench.html", "docs.html", "methodology.html", "contact.html", "privacy.html", "terms.html"]
 DOCS_MD_DIR = os.path.join(ROOT_DIR, "docs", "methodology")
 
 
@@ -100,7 +100,7 @@ def test_anchor_links_and_cross_references():
                     errors.append(f"{page}: Broken intra-page anchor href='{href}' on <a> text='{a.get_text(strip=True)[:30]}'")
             else:
                 parts = href.split("#", 1)
-                target_file = parts[0]
+                target_file = parts[0].split("?", 1)[0]
                 target_anchor = parts[1] if len(parts) > 1 else None
 
                 target_path = os.path.join(ROOT_DIR, target_file)
@@ -145,18 +145,71 @@ def test_markdown_latex_integrity():
     assert not errors, f"Markdown LaTeX errors:\n" + "\n".join(errors)
 
 
-@pytest.mark.xfail(reason="Adversarial challenge for static site KaTeX migration", strict=False)
+def test_zero_em_dashes_across_web_pages():
+    """Verify zero Unicode U+2014 em dashes across all HTML pages and workbench JS assets."""
+    targets = [os.path.join(ROOT_DIR, p) for p in HTML_PAGES] + [
+        os.path.join(ROOT_DIR, "assets", "workbench-app.js"),
+        os.path.join(ROOT_DIR, "assets", "workbench-agent.js"),
+    ]
+    offenders = []
+    for path in targets:
+        with open(path, "r", encoding="utf-8") as f:
+            count = f.read().count("\u2014")
+        if count:
+            offenders.append(f"{os.path.basename(path)}: {count} em dashes")
+    assert not offenders, "Em dash invariant violated:\n" + "\n".join(offenders)
+
+
+def test_no_empty_href_and_desktop_mobile_drawer_hidden():
+    """Verify no empty href='' attributes and that .mobile-drawer is hidden at desktop base scope."""
+    errors = []
+    for page in HTML_PAGES:
+        page_path = os.path.join(ROOT_DIR, page)
+        with open(page_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        if 'href=""' in content:
+            errors.append(f"{page}: contains empty href=\"\"")
+        if 'class="mobile-drawer"' in content:
+            style_blocks = re.findall(r"<style[^>]*>(.*?)</style>", content, flags=re.S)
+            combined_css = "\n".join(style_blocks)
+            # Linear O(n) @media block stripper (no regex backtracking)
+            out_chars = []
+            i = 0
+            n = len(combined_css)
+            while i < n:
+                if combined_css.startswith("@media", i):
+                    brace = combined_css.find("{", i)
+                    if brace == -1:
+                        break
+                    depth = 1
+                    j = brace + 1
+                    while j < n and depth > 0:
+                        if combined_css[j] == "{":
+                            depth += 1
+                        elif combined_css[j] == "}":
+                            depth -= 1
+                        j += 1
+                    i = j
+                else:
+                    out_chars.append(combined_css[i])
+                    i += 1
+            base_css = "".join(out_chars)
+            if not re.search(r"\.mobile-drawer\s*\{\s*display\s*:\s*none\s*;", base_css):
+                errors.append(f"{page}: missing base desktop '.mobile-drawer {{ display: none; }}' outside mobile media query")
+    assert not errors, "Navigation integrity errors:\n" + "\n".join(errors)
+
+
 def test_formula_card_delimiters_challenge():
     """
-    Adversarial Challenge: Verify whether all 29 .formula-math-display cards in methodology.html
-    possess math delimiters ($$...$$ or \\[...\\]) required for KaTeX auto-rendering.
+    Verify all .formula-math-display cards in methodology.html possess math delimiters
+    ($$...$$ or \\[...\\]) required for KaTeX auto-rendering.
     """
     methodology_path = os.path.join(ROOT_DIR, "methodology.html")
     with open(methodology_path, "r", encoding="utf-8") as f:
         soup = BeautifulSoup(f.read(), "lxml")
 
     cards = soup.find_all(class_="formula-math-display")
-    assert len(cards) == 29, f"Expected 29 .formula-math-display elements, found {len(cards)}"
+    assert len(cards) >= 29, f"Expected at least 29 .formula-math-display elements, found {len(cards)}"
 
     undelimited = []
     for i, card in enumerate(cards):

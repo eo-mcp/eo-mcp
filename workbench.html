@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EO Spatial Workbench | eo-mcp</title>
+  <meta name="description" content="Full-screen interactive Earth Observation workbench for live STAC scene discovery, AOI bounding box drawing, Copernicus DEM elevation profiles, 280 spectral indices, and all 55 eo-mcp Python tools.">
+  <meta property="og:title" content="EO Spatial Workbench | eo-mcp">
+  <meta property="og:description" content="Interactive planetary Earth Observation workbench powered by free Copernicus, Landsat, NASA EONET, and Open-Meteo feeds plus your local 55-tool eo-mcp Python bridge.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://eo-mcp.github.io/assets/eo_mcp_logo.jpg">
+  <link rel="icon" type="image/jpeg" href="assets/eo_mcp_logo.jpg">
+  <link rel="apple-touch-icon" href="assets/eo_mcp_logo.jpg">
+  <meta name="theme-color" content="#fafafa">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:ital,wght@0,400..800;1,400..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <style>
+    :root {
+      --bg-canvas: #fafafa;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f4f5f6;
+      --bg-glass: rgba(255, 255, 255, 0.94);
+      --border-color: rgba(31, 31, 31, 0.11);
+      --text-primary: #1f1f1f;
+      --text-secondary: #4a4a4a;
+      --text-muted: #666666;
+      --accent: #16a34a;
+      --accent-bright: #10b981;
+      --accent-dark: #15803d;
+      --accent-soft: #dcfce7;
+      --accent-blue: #0284c7;
+      --accent-orange: #ea580c;
+      --accent-danger: #dc2626;
+      --font-sans: "Albert Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.12);
+      --topbar-h: 52px;
+      --left-w: 288px;
+      --right-w: 392px;
+      --drawer-h: 235px;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #030712;
+      --bg-surface: #0b1120;
+      --bg-subtle: #111827;
+      --bg-glass: rgba(11, 17, 32, 0.93);
+      --border-color: rgba(255, 255, 255, 0.11);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-bright: #10b981;
+      --accent-dark: #4ade80;
+      --accent-soft: rgba(34, 197, 94, 0.16);
+      --accent-blue: #38bdf8;
+      --accent-orange: #fb923c;
+      --accent-danger: #f87171;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea, a { font-family: inherit; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    .skip-link {
+      position: absolute; left: 8px; top: -64px; z-index: 3000;
+      padding: 8px 14px; background: var(--accent); color: #052e16;
+      border-radius: 6px; font-weight: 700; text-decoration: none;
+    }
+    .skip-link:focus { top: 8px; }
+
+    /* Top App Bar */
+    .app-topbar {
+      height: var(--topbar-h);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      position: relative;
+      z-index: 1100;
+    }
+    .brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
+    .brand-link {
+      display: flex; align-items: center; gap: 8px;
+      text-decoration: none; color: var(--text-primary);
+      font-weight: 800; font-size: 0.95rem; letter-spacing: -0.02em; white-space: nowrap;
+    }
+    .brand-link img {
+      width: 28px; height: 28px; border-radius: 7px; object-fit: cover;
+      border: 1px solid var(--border-color);
+    }
+    .badge-pill {
+      padding: 2px 8px; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+      background: var(--accent-soft); color: var(--accent-dark);
+      border: 1px solid rgba(22, 163, 74, 0.25); white-space: nowrap;
+    }
+    .mode-bar {
+      display: flex; align-items: center; gap: 3px;
+      background: var(--bg-subtle); padding: 3px;
+      border-radius: 8px; border: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+    .mode-pill {
+      border: none; background: transparent; color: var(--text-secondary);
+      padding: 4px 10px; border-radius: 6px; font-size: 0.74rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .mode-pill.active {
+      background: var(--bg-surface); color: var(--accent-dark); box-shadow: var(--shadow-sm);
+    }
+    .lbl-short { display: none; }
+
+    .bridge-dot {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.71rem; font-weight: 600; padding: 4px 10px;
+      border-radius: 999px; border: 1px solid var(--border-color);
+      background: var(--bg-subtle); color: var(--text-secondary);
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .bridge-dot.connected {
+      border-color: rgba(22, 163, 74, 0.45);
+      color: var(--accent-dark);
+      background: var(--accent-soft);
+    }
+    .dot-indicator { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+    .topbar-controls { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .ctrl-btn, .ctrl-link {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 5px 9px; border-radius: 7px;
+      border: 1px solid var(--border-color); background: var(--bg-subtle);
+      color: var(--text-primary); font-size: 0.74rem; font-weight: 600;
+      cursor: pointer; text-decoration: none; white-space: nowrap;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .ctrl-btn:hover, .ctrl-link:hover { border-color: var(--accent); color: var(--accent-dark); }
+    .ctrl-btn.active { border-color: var(--accent); color: var(--accent-dark); background: var(--accent-soft); }
+    .ctrl-select {
+      padding: 5px 8px; border-radius: 7px;
+      border: 1px solid var(--border-color); background: var(--bg-subtle);
+      color: var(--text-primary); font-size: 0.74rem; font-weight: 600;
+    }
+
+    /* Main 3-Pane Shell */
+    .workbench-shell {
+      display: flex; width: 100vw;
+      height: calc(100vh - var(--topbar-h));
+      height: calc(100dvh - var(--topbar-h));
+      position: relative; overflow: hidden;
+    }
+    .side-panel {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-color);
+      display: flex; flex-direction: column; height: 100%;
+      overflow: hidden; z-index: 950;
+      transition: width 0.2s ease, min-width 0.2s ease;
+    }
+    .side-panel.left { width: var(--left-w); min-width: var(--left-w); }
+    .side-panel.right {
+      width: var(--right-w); min-width: var(--right-w);
+      border-right: none; border-left: 1px solid var(--border-color);
+    }
+    .side-panel.collapsed { width: 0 !important; min-width: 0 !important; border: none !important; }
+    .panel-header {
+      padding: 10px 12px; border-bottom: 1px solid var(--border-color);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: var(--bg-surface); flex-shrink: 0;
+    }
+    .panel-title {
+      font-family: var(--font-mono); font-size: 0.73rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary);
+    }
+    .mini-btn {
+      border: 1px solid var(--border-color); background: var(--bg-subtle);
+      color: var(--text-primary); border-radius: 5px;
+      padding: 3px 7px; font-size: 0.71rem; font-weight: 600; cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { border-color: var(--accent); color: var(--accent-dark); }
+    .mini-btn.danger:hover { border-color: var(--accent-danger); color: var(--accent-danger); }
+    .primary-btn {
+      border: 1px solid var(--accent); background: var(--accent);
+      color: #ffffff; border-radius: 7px; padding: 6px 12px;
+      font-size: 0.76rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .primary-btn:hover { filter: brightness(1.06); }
+
+    /* Layer Stack */
+    .layer-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+    .layer-card {
+      border: 1px solid var(--border-color); border-radius: 9px;
+      background: var(--bg-canvas); padding: 8px 9px; cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .layer-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .layer-row-top { display: flex; align-items: center; gap: 7px; }
+    .layer-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .layer-name {
+      flex: 1; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .layer-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 4px; font-size: 0.69rem; color: var(--text-muted);
+    }
+    .layer-actions { display: flex; align-items: center; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+    .opacity-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.68rem; color: var(--text-muted); }
+    .opacity-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+    .quick-ops-box {
+      border-top: 1px solid var(--border-color); padding: 9px 10px; background: var(--bg-subtle); flex-shrink: 0;
+    }
+    .quick-ops-title {
+      font-family: var(--font-mono); font-size: 0.67rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary);
+      margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .quick-ops-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+
+    /* Center Column */
+    .center-column { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; position: relative; }
+    .map-stage { flex: 1; position: relative; min-height: 200px; background: #0f172a; }
+    #map { width: 100%; height: 100%; }
+
+    .drop-overlay {
+      position: absolute; inset: 0; background: rgba(22, 163, 74, 0.16);
+      border: 3px dashed var(--accent); z-index: 1000;
+      display: none; align-items: center; justify-content: center;
+      font-size: 1rem; font-weight: 800; color: #ffffff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); pointer-events: none;
+    }
+    .drop-overlay.active { display: flex; }
+
+    .map-toolbar {
+      position: absolute; top: 10px; left: 52px; z-index: 600;
+      display: flex; align-items: center; gap: 4px;
+      background: var(--bg-glass); backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-color); border-radius: 10px;
+      padding: 4px; box-shadow: var(--shadow-sm);
+      max-width: calc(100% - 64px); overflow-x: auto; scrollbar-width: none;
+    }
+    .map-toolbar::-webkit-scrollbar { display: none; }
+    .tool-btn {
+      border: 1px solid transparent; background: transparent; color: var(--text-primary);
+      padding: 5px 9px; border-radius: 7px; font-size: 0.72rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .tool-btn:hover { background: var(--bg-subtle); }
+    .tool-btn.active { background: var(--accent); color: #ffffff; }
+
+    .draw-banner {
+      position: absolute; top: 54px; left: 52px; z-index: 610;
+      display: none; align-items: center; gap: 8px;
+      background: var(--bg-glass); backdrop-filter: blur(10px);
+      border: 1px solid var(--accent); border-radius: 9px;
+      padding: 6px 10px; box-shadow: var(--shadow-sm); font-size: 0.73rem; font-weight: 600;
+    }
+    .draw-banner.visible { display: flex; }
+
+    .cursor-hud {
+      position: absolute; right: 10px; bottom: 26px; z-index: 590;
+      background: var(--bg-glass); backdrop-filter: blur(8px);
+      border: 1px solid var(--border-color); border-radius: 7px;
+      padding: 4px 8px; font-family: var(--font-mono); font-size: 0.67rem;
+      color: var(--text-secondary); pointer-events: none;
+    }
+
+    .mission-status-toast {
+      position: absolute; left: 50%; transform: translateX(-50%); top: 56px; z-index: 640;
+      max-width: min(460px, calc(100% - 24px));
+      background: var(--bg-surface); color: var(--text-primary);
+      border: 1px solid var(--accent); border-radius: 999px;
+      box-shadow: var(--shadow-md); padding: 5px 12px;
+      font-size: 0.73rem; font-weight: 600; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+    }
+    .mission-status-toast.error { border-color: var(--accent-danger); color: var(--accent-danger); }
+
+    .quick-mission-banner, .draw-next-bar {
+      position: absolute; left: 12px; bottom: 32px; z-index: 620;
+      max-width: min(600px, calc(100% - 24px));
+      background: var(--bg-glass); backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text-primary); border: 1px solid var(--border-color);
+      border-radius: 12px; box-shadow: var(--shadow-md);
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .quick-mission-banner.hidden { display: none !important; }
+    .draw-next-bar { display: none; border-color: var(--accent); z-index: 625; }
+    .draw-next-bar.visible { display: flex; }
+    .quick-mission-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary);
+    }
+    .mission-pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .mission-pill {
+      border: 1px solid var(--border-color); background: var(--bg-surface);
+      color: var(--text-primary); border-radius: 999px; padding: 4px 10px;
+      font-size: 0.71rem; font-weight: 600; cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .mission-pill:hover { border-color: var(--accent); color: var(--accent-dark); }
+    .mission-pill.primary { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+    .mission-pill.primary:hover { filter: brightness(1.06); color: #ffffff; }
+
+    /* Bottom Inspector Drawer */
+    .bottom-drawer {
+      height: var(--drawer-h); min-height: var(--drawer-h);
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-surface); display: flex; flex-direction: column;
+      overflow: hidden; transition: height 0.2s ease, min-height 0.2s ease;
+    }
+    .bottom-drawer.collapsed { height: 0 !important; min-height: 0 !important; border: none !important; }
+    .drawer-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      flex-wrap: wrap;
+      padding: 5px 10px; border-bottom: 1px solid var(--border-color);
+      background: var(--bg-subtle); flex-shrink: 0;
+    }
+    .drawer-bar::-webkit-scrollbar { display: none; }
+    .drawer-tabs { display: flex; align-items: center; gap: 4px; }
+    .drawer-tab {
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+      padding: 4px 9px; border-radius: 6px; font-size: 0.72rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+    }
+    .drawer-tab.active {
+      background: var(--bg-surface); color: var(--accent-dark); border-color: var(--border-color);
+    }
+    .drawer-body { flex: 1; overflow: auto; padding: 8px 10px; }
+    .drawer-pane { display: none; height: 100%; }
+    .drawer-pane.active { display: block; }
+
+    .attr-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.72rem; }
+    .attr-table th {
+      position: sticky; top: 0; background: var(--bg-subtle);
+      text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border-color);
+      color: var(--text-secondary); font-weight: 700; white-space: nowrap;
+    }
+    .attr-table td {
+      padding: 4px 8px; border-bottom: 1px solid var(--border-color);
+      max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .attr-table tr:hover td { background: var(--accent-soft); cursor: pointer; }
+    .code-pre {
+      margin: 0; font-family: var(--font-mono); font-size: 0.72rem;
+      background: var(--bg-canvas); border: 1px solid var(--border-color);
+      border-radius: 7px; padding: 8px; overflow: auto; max-height: 100%; white-space: pre-wrap; word-break: break-word;
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .stat-box {
+      border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px;
+      background: var(--bg-canvas);
+    }
+    .stat-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; }
+    .stat-val { font-family: var(--font-mono); font-size: 0.92rem; font-weight: 700; margin-top: 2px; }
+
+    /* Spectral Explorer inside Inspector */
+    .spectral-layout { display: grid; grid-template-columns: 1fr 290px; gap: 10px; height: 100%; }
+    .spectral-list { overflow-y: auto; border: 1px solid var(--border-color); border-radius: 7px; padding: 4px; max-height: 132px; }
+    .spectral-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 5px 7px; border-radius: 5px; cursor: pointer; font-size: 0.72rem;
+    }
+    .spectral-row:hover, .spectral-row.active { background: var(--accent-soft); }
+    .spectral-calc {
+      border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px;
+      background: var(--bg-canvas); display: flex; flex-direction: column; gap: 6px; overflow-y: auto;
+    }
+    .band-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-family: var(--font-mono); font-size: 0.68rem; }
+    .band-sliders label { display: flex; flex-direction: column; gap: 2px; }
+    .band-sliders input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    /* Right Panel: Copilot + 55-Tool Runner */
+    .right-tabs {
+      display: flex; border-bottom: 1px solid var(--border-color); background: var(--bg-subtle); flex-shrink: 0;
+    }
+    .right-tab {
+      flex: 1; border: none; background: transparent; padding: 9px 10px;
+      font-size: 0.76rem; font-weight: 700; color: var(--text-secondary);
+      cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    .right-tab.active {
+      background: var(--bg-surface); color: var(--accent-dark); border-bottom-color: var(--accent);
+    }
+    .right-pane { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .right-pane.active { display: flex; }
+
+    .settings-card {
+      margin: 8px 10px 0; padding: 9px 10px; border: 1px solid var(--border-color);
+      border-radius: 9px; background: var(--bg-canvas); font-size: 0.73rem; flex-shrink: 0;
+    }
+    .field-input {
+      width: 100%; padding: 6px 8px; border-radius: 6px;
+      border: 1px solid var(--border-color); background: var(--bg-surface);
+      color: var(--text-primary); font-size: 0.74rem;
+    }
+    .cli-snippet {
+      font-family: var(--font-mono); font-size: 0.68rem;
+      background: var(--bg-subtle); border: 1px solid var(--border-color);
+      border-radius: 6px; padding: 5px 7px; overflow-x: auto; white-space: nowrap; color: var(--text-secondary);
+    }
+    .bridge-hint { margin-top: 6px; font-size: 0.7rem; color: var(--text-secondary); }
+    .bridge-hint p { margin: 0 0 5px; }
+    .cmd-row { display: flex; gap: 5px; align-items: center; }
+    .cmd-row code {
+      flex: 1; font-family: var(--font-mono); font-size: 0.7rem;
+      background: var(--bg-subtle); border: 1px solid var(--border-color);
+      border-radius: 4px; padding: 3px 6px;
+    }
+    .mode-fallback-row {
+      margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--border-color);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      font-size: 0.7rem; color: var(--text-secondary);
+    }
+
+    .copilot-missions {
+      padding: 8px 10px 6px; border-bottom: 1px solid var(--border-color);
+      background: var(--accent-soft); display: flex; flex-direction: column; gap: 5px; flex-shrink: 0;
+    }
+    .copilot-missions-label {
+      font-family: var(--font-mono); font-size: 0.65rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-dark);
+    }
+    .preset-strip {
+      display: flex; gap: 5px; overflow-x: auto; padding: 7px 10px;
+      border-bottom: 1px solid var(--border-color); scrollbar-width: none; flex-shrink: 0;
+    }
+    .preset-strip::-webkit-scrollbar { display: none; }
+    .preset-chip {
+      border: 1px solid var(--border-color); background: var(--bg-subtle);
+      color: var(--text-secondary); border-radius: 999px; padding: 4px 9px;
+      font-size: 0.7rem; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0;
+    }
+    .preset-chip:hover { border-color: var(--accent); color: var(--accent-dark); }
+
+    .stream-log {
+      flex: 1; overflow-y: auto; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .log-item {
+      display: flex; align-items: flex-start; gap: 7px;
+      font-size: 0.74rem; line-height: 1.45;
+      border: 1px solid var(--border-color); border-radius: 8px;
+      padding: 7px 8px; background: var(--bg-canvas); word-break: break-word;
+    }
+    .log-badge {
+      padding: 1px 6px; border-radius: 4px; font-family: var(--font-mono);
+      font-size: 0.62rem; font-weight: 700; flex-shrink: 0; text-transform: uppercase;
+    }
+    .b-ready, .b-success { background: var(--accent-soft); color: var(--accent-dark); }
+    .b-tool { background: rgba(2, 132, 199, 0.14); color: var(--accent-blue); }
+    .b-thought { background: rgba(234, 88, 12, 0.14); color: var(--accent-orange); }
+    .b-error { background: rgba(220, 38, 38, 0.14); color: var(--accent-danger); }
+
+    .tool-call-card {
+      border: 1px solid var(--border-color); border-radius: 8px;
+      background: var(--bg-canvas); overflow: hidden; font-size: 0.72rem;
+    }
+    .tool-call-card summary {
+      padding: 6px 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;
+      list-style: none; font-weight: 600;
+    }
+    .tool-call-card summary::-webkit-details-marker { display: none; }
+    .tool-card-name { font-family: var(--font-mono); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tool-card-meta { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .tool-card-body { padding: 6px 8px 8px; border-top: 1px solid var(--border-color); }
+    .tool-card-label { font-family: var(--font-mono); font-size: 0.64rem; color: var(--text-muted); text-transform: uppercase; margin: 4px 0 2px; }
+    .tool-card-pre {
+      margin: 0; font-family: var(--font-mono); font-size: 0.67rem;
+      background: var(--bg-subtle); border-radius: 5px; padding: 5px 7px;
+      max-height: 150px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+
+    .prompt-composer {
+      border-top: 1px solid var(--border-color); padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 6px; background: var(--bg-surface); flex-shrink: 0;
+    }
+    .prompt-box {
+      width: 100%; height: 64px; resize: none;
+      border: 1px solid var(--border-color); border-radius: 8px;
+      background: var(--bg-canvas); color: var(--text-primary);
+      padding: 7px 9px; font-size: 0.76rem;
+    }
+
+    /* Tool Runner Tab */
+    .runner-controls {
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+      border-bottom: 1px solid var(--border-color); flex-shrink: 0;
+    }
+    .tool-catalog-list { flex: 1; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+    .catalog-item {
+      border: 1px solid var(--border-color); border-radius: 7px;
+      padding: 6px 8px; cursor: pointer; background: var(--bg-canvas);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .catalog-item:hover, .catalog-item.active { border-color: var(--accent); background: var(--accent-soft); }
+    .catalog-item-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .catalog-item-name { font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .catalog-item-desc { font-size: 0.69rem; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .runner-detail {
+      border-top: 1px solid var(--border-color); padding: 9px 10px;
+      display: flex; flex-direction: column; gap: 6px; background: var(--bg-surface); max-height: 46%; overflow-y: auto; flex-shrink: 0;
+    }
+    .args-editor {
+      width: 100%; height: 92px; font-family: var(--font-mono); font-size: 0.71rem;
+      border: 1px solid var(--border-color); border-radius: 6px;
+      background: var(--bg-canvas); color: var(--text-primary); padding: 6px 8px; resize: vertical;
+    }
+
+    /* Dialogs & Welcome Tour */
+    dialog.wb-dialog {
+      border: 1px solid var(--border-color); border-radius: 14px;
+      background: var(--bg-surface); color: var(--text-primary);
+      box-shadow: var(--shadow-md); padding: 0;
+      width: min(640px, 94vw); max-height: 84vh; overflow: hidden;
+    }
+    dialog.wb-dialog::backdrop { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); }
+    .palette-header { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border-color); }
+    .palette-list { max-height: 58vh; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+    .palette-row {
+      padding: 7px 10px; border-radius: 7px; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      border: 1px solid transparent;
+    }
+    .palette-row:hover, .palette-row.active { background: var(--accent-soft); border-color: rgba(22, 163, 74, 0.35); }
+    .palette-row-main { min-width: 0; }
+    .palette-row-title { font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700; }
+    .palette-row-desc { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #help-dialog { width: min(760px, 94vw); }
+    .help-dialog-shell { display: flex; flex-direction: column; max-height: 84vh; }
+    .help-header { padding: 12px 16px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; }
+    .help-body { display: flex; min-height: 340px; flex: 1; overflow: hidden; }
+    .help-tabs {
+      width: 195px; flex-shrink: 0; border-right: 1px solid var(--border-color);
+      background: var(--bg-subtle); padding: 8px; display: flex; flex-direction: column; gap: 3px; overflow-y: auto;
+    }
+    .help-tab-btn {
+      text-align: left; border: 1px solid transparent; background: transparent;
+      color: var(--text-secondary); padding: 7px 9px; border-radius: 6px;
+      font-size: 0.75rem; font-weight: 600; cursor: pointer;
+    }
+    .help-tab-btn.active { background: var(--bg-surface); color: var(--accent-dark); border-color: var(--border-color); }
+    .help-content { flex: 1; padding: 14px 18px; overflow-y: auto; font-size: 0.8rem; line-height: 1.55; }
+    .help-pane { display: none; }
+    .help-pane.active { display: block; }
+    .help-pane h3 { margin: 0 0 8px; font-size: 0.96rem; }
+    .help-pane p { margin: 0 0 8px; color: var(--text-secondary); }
+    .help-pane ul { margin: 0 0 10px; padding-left: 18px; color: var(--text-secondary); }
+    .help-pane li { margin-bottom: 4px; }
+    .help-pane code { font-family: var(--font-mono); font-size: 0.73rem; background: var(--bg-subtle); padding: 1px 5px; border-radius: 4px; }
+    .shortcut-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+    .shortcut-table th, .shortcut-table td { border-bottom: 1px solid var(--border-color); padding: 6px 8px; text-align: left; }
+    .help-footer {
+      padding: 10px 16px; border-top: 1px solid var(--border-color);
+      display: flex; align-items: center; justify-content: space-between; background: var(--bg-subtle);
+    }
+
+    #share-dialog { width: min(500px, 94vw); padding: 14px 16px; }
+    .share-dialog-body { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .share-field-label { display: block; font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
+
+    .welcome-tour-card {
+      position: fixed; z-index: 1500; width: 320px; max-width: calc(100vw - 24px);
+      background: var(--bg-surface); color: var(--text-primary);
+      border: 2px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow-md);
+      padding: 12px 14px; display: none;
+    }
+    .welcome-tour-card.visible { display: block; }
+    .tour-highlight { outline: 3px solid var(--accent-orange) !important; outline-offset: -2px; }
+
+    /* Mobile nav */
+    .mobile-only, .mobile-bottom-nav { display: none; }
+
+    @media (max-width: 1260px) {
+      :root { --left-w: 250px; --right-w: 340px; }
+      .kbd-hint, .hide-mobile { display: none !important; }
+    }
+    @media (max-width: 1080px) {
+      .brand-text, #tool-count-pill, #bridge-status-text { display: none; }
+      .lbl-full { display: none; }
+      .lbl-short { display: inline; }
+      .side-panel.left, .side-panel.right {
+        position: absolute; top: 0; bottom: 0; z-index: 1050;
+        box-shadow: var(--shadow-md); width: min(340px, 88vw); min-width: 0;
+      }
+      .side-panel.left { left: 0; }
+      .side-panel.right { right: 0; width: min(380px, 92vw); }
+      .spectral-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      :root { --topbar-h: 92px; --mobile-nav-h: 56px; --drawer-h: min(230px, 38vh); }
+      .app-topbar { flex-wrap: wrap; padding: 6px 8px; row-gap: 5px; }
+      .mode-bar { order: 3; width: 100%; justify-content: space-between; }
+      .mode-pill { flex: 1; text-align: center; padding: 6px 6px; }
+      #toggle-left-btn, #toggle-bottom-btn, #toggle-right-btn, #cmd-palette-btn { display: none !important; }
+      .ctrl-select { max-width: 112px; }
+      .workbench-shell {
+        height: calc(100vh - var(--topbar-h) - var(--mobile-nav-h));
+        height: calc(100dvh - var(--topbar-h) - var(--mobile-nav-h));
+      }
+      .side-panel.left, .side-panel.right { width: 100vw; }
+      .cursor-hud { display: none; }
+      .quick-mission-banner, .draw-next-bar { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+      .mobile-only { display: inline-flex; align-items: center; justify-content: center; }
+      .mobile-bottom-nav {
+        position: fixed; left: 0; right: 0; bottom: 0; height: var(--mobile-nav-h);
+        z-index: 1120; background: var(--bg-surface); border-top: 1px solid var(--border-color);
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px;
+      }
+      .mnav-btn {
+        border: 1px solid transparent; border-radius: 8px; background: transparent;
+        color: var(--text-secondary); font-size: 0.69rem; font-weight: 700;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        cursor: pointer;
+      }
+      .mnav-btn.active { background: var(--accent-soft); color: var(--accent-dark); }
+      .help-body { flex-direction: column; }
+      .help-tabs { width: 100%; flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border-color); }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="app-topbar">
+    <h1 class="sr-only">eo-mcp Spatial Workbench</h1>
+    <div class="brand-group">
+      <a href="index.html" class="brand-link" title="Back to eo-mcp Home">
+        <img src="assets/eo_mcp_logo.jpg" alt="eo-mcp logo">
+        <span class="brand-text">eo-mcp Workbench</span>
+      </a>
+      <span class="badge-pill" id="tool-count-pill">55 Tools</span>
+    </div>
+
+    <div class="mode-bar" role="group" aria-label="Execution Mode">
+      <button id="mode-browser" class="mode-pill active" type="button" onclick="EOWB.setMode('browser')"><span class="lbl-full">Browser Engine</span><span class="lbl-short">Browser</span></button>
+      <button id="mode-llm" class="mode-pill" type="button" onclick="EOWB.setMode('llm')"><span class="lbl-full">BYO LLM</span><span class="lbl-short">LLM</span></button>
+      <button id="mode-local" class="mode-pill" type="button" onclick="EOWB.setMode('local')"><span class="lbl-full">Local Python (55)</span><span class="lbl-short">Local</span></button>
+    </div>
+
+    <button id="bridge-status-pill" class="bridge-dot" type="button" onclick="EOWB.pingLocalBridge(true)" title="Check connection to local eo-mcp serve bridge">
+      <span class="dot-indicator"></span>
+      <span id="bridge-status-text">Local Bridge: Offline</span>
+    </button>
+
+    <div class="topbar-controls">
+      <label for="basemap-select" class="sr-only">Basemap</label>
+      <select id="basemap-select" class="ctrl-select" aria-label="Basemap layer" onchange="EOWB.switchBaseLayer(this.value)">
+        <option value="satellite">Esri Satellite</option>
+        <option value="dark">Esri Dark Gray</option>
+        <option value="light">Esri Light Gray</option>
+        <option value="osm">OpenStreetMap</option>
+        <option value="topo">OpenTopoMap</option>
+      </select>
+      <button id="toggle-left-btn" class="ctrl-btn active" type="button" onclick="EOWB.togglePanel('layers-panel', this)">Layers</button>
+      <button id="toggle-bottom-btn" class="ctrl-btn active" type="button" onclick="EOWB.togglePanel('bottom-drawer', this)">Inspector</button>
+      <button id="toggle-right-btn" class="ctrl-btn active" type="button" onclick="EOWB.togglePanel('copilot-panel', this)">Copilot</button>
+      <button id="cmd-palette-btn" class="ctrl-btn" type="button" onclick="EOAgent.openCommandPalette()" title="Search 55 tools &amp; 280 spectral indices (Ctrl+K)">Tools <kbd class="kbd-hint" style="font-size:0.65rem;opacity:0.75;">Ctrl+K</kbd></button>
+      <button id="share-btn" class="ctrl-btn" type="button" onclick="EOAgent.openShareDialog()">Share</button>
+      <button id="help-btn" class="ctrl-btn active" type="button" onclick="EOAgent.openHelpDialog()" title="Workbench Help (?)">?</button>
+      <a href="docs.html" class="ctrl-link hide-mobile">Docs</a>
+      <a href="methodology.html" class="ctrl-link hide-mobile">Science</a>
+      <a href="index.html" class="ctrl-link hide-mobile">Home</a>
+      <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Toggle Light or Dark Theme" onclick="EOWB.toggleTheme()">Theme</button>
+    </div>
+  </header>
+
+  <div class="workbench-shell">
+    <!-- Left Layer Stack Panel -->
+    <aside id="layers-panel" class="side-panel left" aria-label="Spatial Layer Stack">
+      <div class="panel-header">
+        <span class="panel-title">Layers (<span id="layer-count">0</span>)</span>
+        <div style="display:flex; gap:4px;">
+          <button class="mini-btn" type="button" onclick="EOWB.triggerFileImport()">+ Import</button>
+          <button class="mini-btn danger" type="button" onclick="EOWB.clearAllLayers()">Clear</button>
+          <button class="mini-btn mobile-only" type="button" onclick="EOWB.showMobileMap()" aria-label="Close Layers">X</button>
+        </div>
+      </div>
+
+      <div id="layer-stack-list" class="layer-list">
+        <div style="padding:14px; text-align:center; color:var(--text-muted); font-size:0.75rem;">
+          Run a live mission, draw an AOI box, or drop GeoJSON/KML/CSV files onto the map to build your @layer stack.
+        </div>
+      </div>
+
+      <div class="quick-ops-box">
+        <div class="quick-ops-title">
+          <span>Active Layer Ops</span>
+          <span id="active-layer-badge" style="color:var(--accent-dark);">none</span>
+        </div>
+        <div class="quick-ops-grid">
+          <button class="mini-btn" type="button" onclick="EOWB.runQuickOp('stac')">STAC in AOI</button>
+          <button class="mini-btn" type="button" onclick="EOWB.runQuickOp('elevation')">DEM Profile</button>
+          <button class="mini-btn" type="button" onclick="EOWB.runQuickOp('bbox')">Copy BBox+UTM</button>
+          <button class="mini-btn" type="button" onclick="EOWB.runQuickOp('buffer')">Buffer 10 km</button>
+          <button class="mini-btn" type="button" onclick="EOWB.runQuickOp('mcp')">Copy MCP Call</button>
+          <button class="mini-btn" type="button" onclick="EOWB.runQuickOp('sync')">Push to Local</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Map + Collapsible Bottom Inspector -->
+    <main id="main-content" class="center-column" tabindex="-1">
+      <div class="map-stage" id="map-stage">
+        <div id="map"></div>
+        <div id="drop-overlay" class="drop-overlay">Drop GeoJSON, KML, or CSV file to add @layer</div>
+
+        <div class="map-toolbar" role="toolbar" aria-label="Map Drawing and AOI Tools">
+          <button id="tool-pan" class="tool-btn active" type="button" onclick="EOWB.setDrawMode('pan')">Pan</button>
+          <button id="tool-bbox" class="tool-btn" type="button" onclick="EOWB.setDrawMode('bbox')">Draw AOI</button>
+          <button id="tool-point" class="tool-btn" type="button" onclick="EOWB.setDrawMode('point')">Point</button>
+          <button id="tool-line" class="tool-btn" type="button" onclick="EOWB.setDrawMode('line')">Line</button>
+          <button id="tool-polygon" class="tool-btn" type="button" onclick="EOWB.setDrawMode('polygon')">Polygon</button>
+          <button id="tool-measure" class="tool-btn" type="button" onclick="EOWB.setDrawMode('measure')">Measure</button>
+          <button class="tool-btn" type="button" onclick="EOWB.triggerFileImport()">Import</button>
+          <button class="tool-btn" type="button" onclick="EOWB.fitAllVisibleLayers()">Fit All</button>
+        </div>
+
+        <div id="draw-banner" class="draw-banner">
+          <span id="draw-banner-text">Click map to draw</span>
+          <button class="mini-btn" type="button" onclick="EOWB.finishActiveDrawing()">Finish</button>
+          <button class="mini-btn danger" type="button" onclick="EOWB.cancelActiveDrawing()">Cancel</button>
+        </div>
+
+        <div id="mission-status-toast" class="mission-status-toast" role="status" aria-live="polite" style="display:none;"></div>
+
+        <div id="quick-mission-banner" class="quick-mission-banner" role="region" aria-label="One-tap live EO missions">
+          <div class="quick-mission-head">
+            <span>Try a live EO mission (zero API key)</span>
+            <button type="button" class="mini-btn" onclick="EOWB.dismissQuickBanner()">Dismiss</button>
+          </div>
+          <div class="mission-pill-row">
+            <button type="button" class="mission-pill primary" onclick="EOWB.runMission('valencia-stac')">Sentinel-2 Scene Hunt (Valencia)</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runMission('eonet-wildfires')">NASA Active Wildfires (EONET)</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runMission('alps-dem')">Mont Blanc DEM Transect</button>
+          </div>
+        </div>
+
+        <div id="draw-next-bar" class="draw-next-bar" role="region" aria-label="Next actions for drawn AOI">
+          <div class="quick-mission-head">
+            <span id="draw-next-title">Next for @layer</span>
+            <button type="button" class="mini-btn" onclick="EOWB.hideDrawNextBar()">Dismiss</button>
+          </div>
+          <div class="mission-pill-row">
+            <button type="button" class="mission-pill primary" onclick="EOWB.runDrawNext('stac')">Search Sentinel-2 STAC</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runDrawNext('elevation')">Check DEM Elevation</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runDrawNext('mcp')">Copy eo-mcp JSON</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runDrawNext('runner')">Open Tool Runner</button>
+          </div>
+        </div>
+
+        <div id="cursor-hud" class="cursor-hud">Lat 39.46, Lon -0.37 | EPSG:32630</div>
+      </div>
+
+      <!-- Bottom Inspector Drawer -->
+      <section id="bottom-drawer" class="bottom-drawer" aria-label="Inspector Drawer">
+        <div class="drawer-bar">
+          <div class="drawer-tabs">
+            <button class="drawer-tab active" type="button" data-pane="pane-table" onclick="EOWB.switchDrawerTab('pane-table', this)">Table</button>
+            <button class="drawer-tab" type="button" data-pane="pane-json" onclick="EOWB.switchDrawerTab('pane-json', this)">GeoJSON</button>
+            <button class="drawer-tab" type="button" data-pane="pane-stats" onclick="EOWB.switchDrawerTab('pane-stats', this)">Stats &amp; Profile</button>
+            <button class="drawer-tab" type="button" data-pane="pane-spectral" onclick="EOWB.switchDrawerTab('pane-spectral', this)">Spectral (280)</button>
+          </div>
+          <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+            <input id="attr-filter" class="field-input" style="width:112px; padding:3px 7px; font-size:0.7rem;" type="search" placeholder="Filter rows..." oninput="EOWB.renderInspector()">
+            <button class="mini-btn" type="button" onclick="EOWB.exportActiveLayer('geojson')">GeoJSON</button>
+            <button class="mini-btn" type="button" onclick="EOWB.exportActiveLayer('csv')">CSV</button>
+            <button class="mini-btn" type="button" onclick="EOWB.exportActiveLayer('mcp')">MCP JSON</button>
+          </div>
+        </div>
+        <div class="drawer-body">
+          <div id="pane-table" class="drawer-pane active">
+            <div style="color:var(--text-muted); font-size:0.76rem; padding:12px;">Select a layer in the left stack to inspect its attributes, STAC metadata, or wildfire telemetry.</div>
+          </div>
+          <div id="pane-json" class="drawer-pane">
+            <pre id="inspector-json-pre" class="code-pre">{}</pre>
+          </div>
+          <div id="pane-stats" class="drawer-pane">
+            <div id="inspector-stats-wrap" style="color:var(--text-muted); font-size:0.76rem;">No layer or elevation profile loaded yet.</div>
+          </div>
+          <div id="pane-spectral" class="drawer-pane">
+            <div class="spectral-layout">
+              <div style="display:flex; flex-direction:column; gap:5px; min-width:0;">
+                <div style="display:flex; gap:5px;">
+                  <input id="spectral-search" class="field-input" type="search" placeholder="Search 280 indices (e.g. NDVI, MNDWI, NBR)..." oninput="EOWB.renderSpectralExplorer()">
+                  <select id="spectral-domain" class="field-input" style="width:130px;" onchange="EOWB.renderSpectralExplorer()">
+                    <option value="">All domains</option>
+                    <option value="vegetation">vegetation</option>
+                    <option value="water">water</option>
+                    <option value="burn">burn</option>
+                    <option value="urban">urban</option>
+                    <option value="soil">soil</option>
+                    <option value="snow">snow</option>
+                    <option value="radar">radar</option>
+                    <option value="clouds">clouds</option>
+                  </select>
+                </div>
+                <div id="spectral-list" class="spectral-list"></div>
+              </div>
+              <div class="spectral-calc">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong id="spec-name" style="font-family:var(--font-mono); font-size:0.8rem;">NDVI</strong>
+                  <span id="spec-result" class="badge-pill">0.620</span>
+                </div>
+                <div id="spec-long" style="font-size:0.7rem; color:var(--text-secondary);">Normalized Difference Vegetation Index</div>
+                <code id="spec-formula" class="cli-snippet" style="flex-shrink:0;min-height:30px;padding:7px 9px;line-height:1.45;white-space:normal;word-break:break-word;overflow-y:visible;">(N - R) / (N + R)</code>
+                <div class="band-sliders">
+                  <label>B (Blue): <span id="val-B">0.08</span><input type="range" min="0.01" max="1" step="0.01" value="0.08" oninput="EOWB.updateBandVal('B', this.value)"></label>
+                  <label>G (Green): <span id="val-G">0.12</span><input type="range" min="0.01" max="1" step="0.01" value="0.12" oninput="EOWB.updateBandVal('G', this.value)"></label>
+                  <label>R (Red): <span id="val-R">0.11</span><input type="range" min="0.01" max="1" step="0.01" value="0.11" oninput="EOWB.updateBandVal('R', this.value)"></label>
+                  <label>N (NIR): <span id="val-N">0.47</span><input type="range" min="0.01" max="1" step="0.01" value="0.47" oninput="EOWB.updateBandVal('N', this.value)"></label>
+                  <label>S1 (SWIR1): <span id="val-S1">0.24</span><input type="range" min="0.01" max="1" step="0.01" value="0.24" oninput="EOWB.updateBandVal('S1', this.value)"></label>
+                  <label>S2 (SWIR2): <span id="val-S2">0.14</span><input type="range" min="0.01" max="1" step="0.01" value="0.14" oninput="EOWB.updateBandVal('S2', this.value)"></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Panel: EO Copilot & 55-Tool Runner -->
+    <aside id="copilot-panel" class="side-panel right" aria-label="EO Copilot and Tool Runner">
+      <div class="right-tabs">
+        <button id="tab-copilot-btn" class="right-tab active" type="button" onclick="EOWB.switchRightTab('copilot')">Copilot &amp; Feeds</button>
+        <button id="tab-runner-btn" class="right-tab" type="button" onclick="EOWB.switchRightTab('runner')">All 55 Tools</button>
+        <button class="mini-btn mobile-only" style="margin:6px;" type="button" onclick="EOWB.showMobileMap()" aria-label="Close Copilot">X</button>
+      </div>
+
+      <!-- Copilot Pane -->
+      <div id="pane-copilot" class="right-pane active">
+        <div id="llm-config-box" class="settings-card" style="display:none;">
+          <div style="font-weight:700; margin-bottom:5px;">BYO LLM (Hybrid Browser + Local Bridge)</div>
+          <input id="llm-api-key" class="field-input" style="margin-bottom:5px;" type="password" autocomplete="off" spellcheck="false" placeholder="API key: sk-..., sk-or-..., or AIza..." aria-label="LLM API Key">
+          <select id="llm-model" class="field-input" aria-label="LLM model">
+            <optgroup label="OpenAI">
+              <option value="gpt-4o-mini" selected>GPT-4o mini (gpt-4o-mini)</option>
+              <option value="gpt-4o">GPT-4o (gpt-4o)</option>
+            </optgroup>
+            <optgroup label="Google AI Studio">
+              <option value="gemini-2.5-flash">Gemini 2.5 Flash (gemini-2.5-flash)</option>
+              <option value="gemini-2.5-pro">Gemini 2.5 Pro (gemini-2.5-pro)</option>
+            </optgroup>
+            <optgroup label="OpenRouter">
+              <option value="anthropic/claude-sonnet-4">Claude Sonnet (anthropic/claude-sonnet-4)</option>
+              <option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B Free</option>
+            </optgroup>
+          </select>
+          <div class="mode-fallback-row">
+            <span>Keys stay in memory only. Browser mode needs zero key.</span>
+            <button type="button" class="mini-btn" onclick="EOWB.setMode('browser')">Use Browser Mode</button>
+          </div>
+        </div>
+
+        <div id="local-config-box" class="settings-card" style="display:none;">
+          <div style="font-weight:700; margin-bottom:5px;">Local Python Bridge (All 55 eo-mcp Tools)</div>
+          <div style="display:flex; gap:5px; margin-bottom:5px; flex-wrap:wrap;">
+            <input id="local-bridge-url" class="field-input" style="flex:1; min-width:130px;" type="text" value="http://127.0.0.1:8765" aria-label="Local bridge URL">
+            <input id="local-bridge-token" class="field-input" style="flex:1; min-width:130px;" type="password" autocomplete="off" spellcheck="false" placeholder="Token from eo-mcp serve" aria-label="Local bridge token">
+          </div>
+          <div style="display:flex; gap:5px; margin-bottom:6px;">
+            <button class="primary-btn" style="flex:1;" type="button" onclick="EOWB.pingLocalBridge(true)">Connect</button>
+            <button class="mini-btn" type="button" onclick="EOWB.previewLocalRoute()">Route Preview</button>
+          </div>
+          <div id="bridge-offline-hint" class="bridge-hint">
+            <p>Start the optional local bridge to unlock COG streaming, SAR, DEM hydrology, pipelines, and Earth Engine tools:</p>
+            <div class="cmd-row">
+              <code id="bridge-cmd">eo-mcp serve --open</code>
+              <button class="mini-btn" type="button" onclick="EOWB.copyText('eo-mcp serve --open', this)">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="copilot-missions">
+          <span class="copilot-missions-label">1-Tap Live EO Missions</span>
+          <div class="mission-pill-row">
+            <button type="button" class="mission-pill" onclick="EOWB.runMission('valencia-stac')">Sentinel-2 Valencia</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runMission('eonet-wildfires')">NASA Wildfires</button>
+            <button type="button" class="mission-pill" onclick="EOWB.runMission('alps-dem')">Mont Blanc DEM</button>
+          </div>
+        </div>
+
+        <div class="preset-strip" aria-label="Quick EO Presets">
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('stac_valencia')">S2 Valencia</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('stac_paris')">Landsat Paris</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('dem_alps')">DEM Alps</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('wildfires')">Wildfires</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('geocode_rhodes')">Geocode Rhodes</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('collections')">STAC Catalogs</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('spectral_water')">Water Indices</button>
+        </div>
+
+        <div id="agent-stream-log" class="stream-log">
+          <div class="log-item">
+            <span class="log-badge b-ready">READY</span>
+            <span>eo-mcp Spatial Workbench ready. Launch a live STAC mission, draw an AOI box, explore 280 spectral indices, or connect <code>eo-mcp serve</code> for all 55 Python tools.</span>
+          </div>
+        </div>
+
+        <div class="prompt-composer">
+          <textarea id="agent-prompt" class="prompt-box" placeholder="Ask eo-mcp: e.g. Find cloud-free Sentinel-2 scenes in Valencia, map active NASA wildfires, geocode Rhodes, or profile Mont Blanc..." aria-label="Earth observation prompt"></textarea>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span style="font-size:0.69rem; color:var(--text-muted);">Enter to run (Shift+Enter newline)</span>
+            <button class="primary-btn" type="button" onclick="EOWB.executePrompt()">Run</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 55-Tool Runner Pane -->
+      <div id="pane-runner" class="right-pane">
+        <div class="runner-controls">
+          <input id="runner-search" class="field-input" type="search" placeholder="Search all 55 tools..." oninput="EOWB.filterCatalogTools()">
+          <select id="runner-category" class="field-input" onchange="EOWB.filterCatalogTools()">
+            <option value="">All 9 Categories (55)</option>
+          </select>
+        </div>
+        <div id="runner-tool-list" class="tool-catalog-list"></div>
+        <div id="runner-detail" class="runner-detail">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <strong id="runner-title" style="font-family:var(--font-mono); font-size:0.8rem;">Select a tool</strong>
+            <span id="runner-runtime-badge" class="badge-pill">Python / MCP</span>
+          </div>
+          <div id="runner-desc" style="font-size:0.73rem; color:var(--text-secondary);"></div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap;">
+            <span style="font-size:0.69rem; font-weight:700; color:var(--text-secondary);">JSON Arguments</span>
+            <div style="display:flex; gap:4px;">
+              <button class="mini-btn" type="button" onclick="EOWB.injectActiveBbox()">Use Active BBox</button>
+              <button class="mini-btn" type="button" onclick="EOWB.injectActiveLayerHandle()">Use @layer</button>
+            </div>
+          </div>
+          <textarea id="runner-args" class="args-editor" spellcheck="false" aria-label="Tool JSON arguments"></textarea>
+          <div style="display:flex; gap:5px;">
+            <button class="primary-btn" style="flex:1;" type="button" onclick="EOWB.executeSelectedTool()">Execute Tool</button>
+            <button class="mini-btn" type="button" onclick="EOWB.copySelectedMcp()">MCP JSON</button>
+            <button class="mini-btn" type="button" onclick="EOWB.copySelectedCli()">CLI</button>
+          </div>
+          <div id="runner-cli" class="cli-snippet"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Mobile Bottom Nav -->
+  <nav id="mobile-nav" class="mobile-bottom-nav" aria-label="Workspace panels">
+    <button id="mnav-map" type="button" class="mnav-btn active" onclick="EOWB.showMobileMap()">Map</button>
+    <button id="mnav-layers" type="button" class="mnav-btn" onclick="EOWB.togglePanel('layers-panel', document.getElementById('toggle-left-btn'))">Layers</button>
+    <button id="mnav-copilot" type="button" class="mnav-btn" onclick="EOWB.togglePanel('copilot-panel', document.getElementById('toggle-right-btn'))">Copilot</button>
+    <button id="mnav-inspector" type="button" class="mnav-btn" onclick="EOWB.togglePanel('bottom-drawer', document.getElementById('toggle-bottom-btn'))">Table</button>
+    <button id="mnav-tools" type="button" class="mnav-btn" onclick="EOAgent.openCommandPalette()">Tools</button>
+  </nav>
+
+  <!-- Hidden file input for GeoJSON/KML/CSV import -->
+  <input id="file-import-input" type="file" accept=".geojson,.json,.csv,.kml" style="display:none;" onchange="EOWB.handleFileInput(this.files)">
+
+  <!-- Command Palette Dialog (Ctrl+K) -->
+  <dialog id="command-palette-dialog" class="wb-dialog" aria-label="Tool and Index Command Palette">
+    <div class="palette-header">
+      <input id="palette-search" class="field-input" type="search" placeholder="Search 55 tools, 280 spectral indices, or live missions..." oninput="EOAgent.filterPalette()">
+      <button type="button" class="mini-btn" onclick="EOAgent.closeCommandPalette()">Esc</button>
+    </div>
+    <div id="palette-results" class="palette-list"></div>
+  </dialog>
+
+  <!-- Help Center Dialog (?) -->
+  <dialog id="help-dialog" class="wb-dialog" aria-label="eo-mcp Workbench Help Center">
+    <div class="help-dialog-shell">
+      <div class="help-header">
+        <strong style="font-size:0.94rem;">eo-mcp Workbench Help Center (55 Tools, 280 Indices)</strong>
+        <button type="button" class="mini-btn" onclick="EOAgent.closeHelpDialog()">Close</button>
+      </div>
+      <div class="help-body">
+        <nav class="help-tabs" aria-label="Help Sections">
+          <button type="button" class="help-tab-btn active" onclick="EOAgent.switchHelpTab('h-start', this)">Quick Start</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-modes', this)">Execution Modes</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-aoi', this)">AOI &amp; Layers</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-stac', this)">Live STAC &amp; Missions</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-tools', this)">55 Tools &amp; 280 Indices</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-bridge', this)">Local Bridge</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-keys', this)">Shortcuts</button>
+        </nav>
+        <div class="help-content">
+          <section id="h-start" class="help-pane active">
+            <h3>Quick Start</h3>
+            <p>Explore live satellite archives directly in your browser with zero setup, or attach your local Python server for full 55-tool compute:</p>
+            <ul>
+              <li>Click any <strong>1-Tap Live EO Mission</strong> (Sentinel-2 Valencia, NASA Wildfires, Mont Blanc DEM) to load real remote sensing telemetry onto the map.</li>
+              <li>Use <strong>Draw AOI</strong> to sketch a 2-click WGS84 bounding box, then run STAC discovery or copy an exact <code>eo-mcp</code> tool call.</li>
+              <li>Switch to <strong>All 55 Tools</strong> (or press <code>Ctrl+K</code>) to inspect JSON schemas, generate CLI commands, or execute live tools.</li>
+            </ul>
+          </section>
+          <section id="h-modes" class="help-pane">
+            <h3>Execution Modes</h3>
+            <ul>
+              <li><strong>Browser Engine:</strong> Runs 7 client-side tools with zero API key: AWS Earth Search STAC, OSM Nominatim geocoding, NASA EONET wildfires, Open-Meteo elevation profiles, 280 spectral indices, collections catalog, and tool discovery.</li>
+              <li><strong>BYO LLM:</strong> Paste an OpenAI, Google AI Studio, or OpenRouter key (kept in memory only). Calls browser tools directly and merges Top-12 routed Python tools when <code>eo-mcp serve</code> is connected.</li>
+              <li><strong>Local Python (55):</strong> Connects to <code>eo-mcp serve</code> on loopback with a per-run Bearer token for full COG streaming, Sentinel-1 SAR, dNBR burn severity, flood inundation, pipelines, and Earth Engine workflows.</li>
+            </ul>
+          </section>
+          <section id="h-aoi" class="help-pane">
+            <h3>AOI Drawing &amp; @layer Stack</h3>
+            <p>Every STAC search result, imported file (<code>.geojson</code>, <code>.json</code>, <code>.csv</code>, <code>.kml</code>), drawn AOI box, or Python bridge output becomes a named <code>@layer</code>.</p>
+            <ul>
+              <li>Deterministic PNG rasters returned by the local bridge render automatically as georeferenced <code>L.imageOverlay</code> layers with an opacity slider.</li>
+              <li>In the Tool Runner, click <strong>Use Active BBox</strong> to inject <code>[min_lon, min_lat, max_lon, max_lat]</code> or <strong>Use @layer</strong> to pass the active layer handle.</li>
+            </ul>
+          </section>
+          <section id="h-stac" class="help-pane">
+            <h3>Live STAC &amp; Public Data Feeds</h3>
+            <p>All visuals come strictly from deterministic scientific data and keyless basemaps (Esri Satellite, Esri Gray, OSM, OpenTopoMap). Zero generative AI imagery is used.</p>
+            <ul>
+              <li><strong>AWS Earth Search STAC:</strong> Sentinel-2 L2A, Landsat C2 L2, and Copernicus DEM GLO-30 footprints and metadata.</li>
+              <li><strong>NASA EONET v3:</strong> Open active wildfire detections globally.</li>
+              <li><strong>Open-Meteo Elevation:</strong> Terrain elevation transects plotted as inline SVG profiles.</li>
+            </ul>
+          </section>
+          <section id="h-tools" class="help-pane">
+            <h3>55 Tools &amp; 280 Spectral Indices</h3>
+            <p>Tool schemas and spectral formulas are auto-generated directly from Python source via <code>scripts/generate_tools_catalog.py</code> so the site never drifts.</p>
+            <p>Open the <strong>Spectral Math (280)</strong> tab in the bottom Inspector to search by domain and evaluate formulas live using reflectance sliders.</p>
+          </section>
+          <section id="h-bridge" class="help-pane">
+            <h3>Local Python Bridge (eo-mcp serve)</h3>
+            <p>Run locally to unlock all 55 Python tools directly in your browser:</p>
+            <p><code>eo-mcp serve --port 8765 --open</code></p>
+            <ul>
+              <li>Secured by exact Origin allowlist (<code>https://eo-mcp.github.io</code> + loopback), Host anti-rebinding check, and a per-run Bearer token printed at startup.</li>
+              <li>Paste the token into the <strong>Local Python (55)</strong> panel and click <strong>Connect</strong>.</li>
+              <li>Passing <code>--allow-origin ORIGIN</code> trusts additional exact origins.</li>
+            </ul>
+          </section>
+          <section id="h-keys" class="help-pane">
+            <h3>Keyboard Shortcuts</h3>
+            <table class="shortcut-table">
+              <thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td><code>?</code></td><td>Open Help Center (outside text inputs)</td></tr>
+                <tr><td><code>Ctrl+K</code> / <code>Cmd+K</code></td><td>Open Tool &amp; Spectral Index Command Palette</td></tr>
+                <tr><td><code>Enter</code></td><td>Run prompt in Copilot composer (<code>Shift+Enter</code> for newline)</td></tr>
+                <tr><td><code>Esc</code></td><td>Close dialogs, dismiss tour, or cancel drawing</td></tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </div>
+      <div class="help-footer">
+        <button type="button" class="mini-btn" onclick="EOAgent.replayWelcomeTour()">Replay Welcome Tour</button>
+        <a href="docs.html" class="primary-btn" style="text-decoration:none;">Open Full Tool Docs</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Share Dialog -->
+  <dialog id="share-dialog" class="wb-dialog" aria-label="Share Workbench Mission">
+    <div class="help-header" style="padding:0 0 10px;">
+      <strong style="font-size:0.94rem;">Share Workbench Link</strong>
+      <button type="button" class="mini-btn" onclick="EOAgent.closeShareDialog()">Close</button>
+    </div>
+    <div class="share-dialog-body">
+      <div>
+        <label class="share-field-label" for="share-mission-select">Mission or Tool</label>
+        <select id="share-mission-select" class="field-input" onchange="EOAgent.refreshShareUrl()">
+          <option value="">Current view</option>
+          <option value="valencia-stac">Sentinel-2 Scene Hunt (Valencia)</option>
+          <option value="eonet-wildfires">NASA Active Wildfires (EONET)</option>
+          <option value="alps-dem">Mont Blanc DEM Transect</option>
+        </select>
+      </div>
+      <label style="display:flex; align-items:center; gap:7px; font-size:0.74rem; color:var(--text-secondary); cursor:pointer;">
+        <input id="share-include-bbox" type="checkbox" checked onchange="EOAgent.refreshShareUrl()">
+        <span>Include current map bounds</span>
+      </label>
+      <div>
+        <label class="share-field-label" for="share-url-input">Shareable URL</label>
+        <input id="share-url-input" class="field-input" type="text" readonly>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="primary-btn" onclick="EOWB.copyText(document.getElementById('share-url-input').value, this)">Copy Link</button>
+      </div>
+      <p style="margin:0; font-size:0.7rem; color:var(--text-muted);">API keys, bridge tokens, and uploaded local files are never included in shared links.</p>
+    </div>
+  </dialog>
+
+  <!-- First-Visit 5-Step Welcome Tour -->
+  <div id="welcome-tour-card" class="welcome-tour-card" role="dialog" aria-label="Welcome Tour">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <span id="tour-step-counter" class="badge-pill">Step 1 of 5</span>
+      <button type="button" class="mini-btn" onclick="EOAgent.dismissTour(true)">Skip</button>
+    </div>
+    <strong id="tour-step-title" style="display:block; margin-bottom:4px; font-size:0.86rem;"></strong>
+    <p id="tour-step-body" style="margin:0 0 10px; font-size:0.76rem; color:var(--text-secondary); line-height:1.45;"></p>
+    <div style="display:flex; justify-content:space-between; gap:8px;">
+      <button id="tour-prev-btn" type="button" class="mini-btn" onclick="EOAgent.prevTourStep()">Back</button>
+      <button id="tour-next-btn" type="button" class="primary-btn" onclick="EOAgent.nextTourStep()">Next</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="assets/tools-catalog.js"></script>
+  <script src="assets/spectral-catalog.js"></script>
+  <script src="assets/workbench-app.js"></script>
+  <script src="assets/workbench-agent.js"></script>
+</body>
+</html>
