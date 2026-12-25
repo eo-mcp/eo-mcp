@@ -75,7 +75,11 @@
     lastDrawnHandle: null,
     quickBannerDismissed: false,
     bandValues: { B: 0.08, G: 0.12, R: 0.11, N: 0.47, N2: 0.45, RE1: 0.22, RE2: 0.34, RE3: 0.41, S1: 0.24, S2: 0.14, A: 0.05 },
-    selectedSpectral: 'NDVI'
+    selectedSpectral: 'NDVI',
+    tsFrames: [],
+    tsIndex: 0,
+    tsTimer: null,
+    tsDismissed: false
   };
 
   let map;
@@ -392,7 +396,8 @@
     return layerObj;
   }
 
-  function addOrUpdateRasterLayer(rawName, dataUrl, bounds, sourceTool) {
+  function addOrUpdateRasterLayer(rawName, dataUrl, bounds, sourceTool, options) {
+    const opts = options || {};
     const handle = normalizeHandle(rawName);
     const idx = state.layers.findIndex(function (l) { return l.handle === handle; });
     if (idx >= 0) {
@@ -405,21 +410,149 @@
       handle: handle,
       sourceTool: sourceTool || 'raster',
       color: '#16a34a',
-      visible: true,
-      opacity: 0.85,
+      visible: opts.visible !== false,
+      opacity: opts.opacity !== undefined ? Number(opts.opacity) : 0.88,
       dataUrl: dataUrl,
       bounds: bounds,
       bbox: bbox,
       featureCount: 1,
-      geomTypes: ['Raster PNG']
+      geomTypes: ['Raster PNG'],
+      month: opts.month || null,
+      label: opts.label || handle,
+      sceneId: opts.sceneId || null,
+      sceneDate: opts.sceneDate || null,
+      cloudCover: opts.cloudCover !== undefined ? opts.cloudCover : null,
+      statistics: opts.statistics || null
     };
     state.layers.push(layerObj);
-    state.activeLayerHandle = handle;
+    if (layerObj.visible) state.activeLayerHandle = handle;
     dismissQuickBanner();
     renderLayerOnMap(layerObj);
-    renderLayerStack();
-    if (bounds && map) map.fitBounds(bounds, { padding: [36, 36] });
+    if (!opts.deferRender) {
+      renderLayerStack();
+      syncTimeBar();
+    }
+    if (opts.fit !== false && bounds && map) map.fitBounds(bounds, { padding: [36, 36] });
     return layerObj;
+  }
+
+  function loadRasterStack(frames, sourceTool) {
+    if (!Array.isArray(frames) || !frames.length) return;
+    stopTimePlay();
+    state.tsDismissed = false;
+    let firstBounds = null;
+    frames.forEach(function (fr, i) {
+      if (!fr || !fr.data_url || !fr.bounds) return;
+      if (!firstBounds) firstBounds = fr.bounds;
+      addOrUpdateRasterLayer(fr.handle || ('frame_' + (i + 1)), fr.data_url, fr.bounds, sourceTool || 'timeseries', {
+        visible: i === 0,
+        fit: false,
+        deferRender: true,
+        month: fr.month,
+        label: fr.label,
+        sceneId: fr.scene_id,
+        sceneDate: fr.scene_date,
+        cloudCover: fr.cloud_cover,
+        statistics: fr.statistics
+      });
+    });
+    renderLayerStack();
+    syncTimeBar(0);
+    if (firstBounds && map) map.fitBounds(firstBounds, { padding: [44, 44] });
+  }
+
+  function getRasterTimeLayers() {
+    return state.layers
+      .filter(function (l) { return l.kind === 'raster'; })
+      .sort(function (a, b) {
+        const ka = a.sceneDate || a.month || a.handle;
+        const kb = b.sceneDate || b.month || b.handle;
+        return ka.localeCompare(kb);
+      });
+  }
+
+  function syncTimeBar(forcedIdx) {
+    const bar = document.getElementById('timeseries-bar');
+    const slider = document.getElementById('ts-scrubber');
+    const lbl = document.getElementById('ts-label');
+    const tel = document.getElementById('ts-telemetry');
+    const frames = getRasterTimeLayers();
+    state.tsFrames = frames;
+    if (!bar || frames.length < 2 || state.tsDismissed) {
+      if (bar) bar.classList.remove('visible');
+      stopTimePlay();
+      return;
+    }
+    bar.classList.add('visible');
+    if (slider) {
+      slider.min = '0';
+      slider.max = String(frames.length - 1);
+    }
+    const idx = forcedIdx !== undefined ? Math.max(0, Math.min(frames.length - 1, forcedIdx)) : Math.max(0, Math.min(frames.length - 1, state.tsIndex));
+    state.tsIndex = idx;
+    if (slider) slider.value = String(idx);
+    const cur = frames[idx];
+    if (lbl) lbl.textContent = `${cur.month || cur.label || cur.handle} (${idx + 1}/${frames.length})`;
+    if (tel) {
+      const parts = [];
+      if (cur.cloudCover !== null && cur.cloudCover !== undefined) parts.push(`Cloud ${Number(cur.cloudCover).toFixed(1)}%`);
+      if (cur.statistics && cur.statistics.water_pct !== undefined) parts.push(`Water ${Number(cur.statistics.water_pct).toFixed(1)}%`);
+      else if (cur.statistics && cur.statistics.mean !== undefined) parts.push(`Mean ${Number(cur.statistics.mean).toFixed(3)}`);
+      if (cur.sceneDate) parts.push(String(cur.sceneDate));
+      tel.textContent = parts.join(' | ');
+    }
+  }
+
+  function setTimeFrame(idx) {
+    const frames = getRasterTimeLayers();
+    if (!frames.length) return;
+    const clamped = ((idx % frames.length) + frames.length) % frames.length;
+    state.tsIndex = clamped;
+    const targetHandle = frames[clamped].handle;
+    frames.forEach(function (l) {
+      const shouldShow = l.handle === targetHandle;
+      if (l.visible !== shouldShow) {
+        l.visible = shouldShow;
+        renderLayerOnMap(l);
+      }
+    });
+    state.activeLayerHandle = targetHandle;
+    renderLayerStack();
+    syncTimeBar(clamped);
+  }
+
+  function stepTimeFrame(delta) {
+    setTimeFrame(state.tsIndex + Number(delta || 1));
+  }
+
+  function stopTimePlay() {
+    if (state.tsTimer) {
+      clearInterval(state.tsTimer);
+      state.tsTimer = null;
+    }
+    const btn = document.getElementById('ts-play-btn');
+    if (btn) btn.textContent = 'Play';
+  }
+
+  function toggleTimePlay() {
+    if (state.tsTimer) {
+      stopTimePlay();
+      return;
+    }
+    const frames = getRasterTimeLayers();
+    if (frames.length < 2) return;
+    state.tsDismissed = false;
+    const btn = document.getElementById('ts-play-btn');
+    if (btn) btn.textContent = 'Pause';
+    state.tsTimer = setInterval(function () {
+      stepTimeFrame(1);
+    }, 950);
+  }
+
+  function hideTimeBar() {
+    stopTimePlay();
+    state.tsDismissed = true;
+    document.getElementById('timeseries-bar')?.classList.remove('visible');
   }
 
   function renderLayerOnMap(layerObj) {
@@ -531,6 +664,7 @@
     }
     renderLayerStack();
     renderInspector();
+    syncTimeBar();
   }
 
   function clearAllLayers() {
@@ -538,8 +672,11 @@
     state.layers = [];
     state.activeLayerHandle = null;
     state.lastElevationProfile = null;
+    state.tsDismissed = false;
+    stopTimePlay();
     renderLayerStack();
     renderInspector();
+    syncTimeBar();
   }
 
   function fitAllVisibleLayers() {
@@ -782,10 +919,16 @@
     const txt = document.getElementById('draw-banner-text');
     if (mode === 'pan') {
       banner?.classList.remove('visible');
-      if (map) map.getContainer().style.cursor = '';
+      if (map) {
+        map.getContainer().style.cursor = '';
+        map.getContainer().classList.remove('drawing-active');
+      }
       return;
     }
-    if (map) map.getContainer().style.cursor = 'crosshair';
+    if (map) {
+      map.getContainer().style.cursor = 'crosshair';
+      map.getContainer().classList.add('drawing-active');
+    }
     const labels = {
       bbox: 'Draw AOI: click corner 1, then click opposite corner',
       point: 'Click map to place a Point feature',
@@ -1201,8 +1344,16 @@
     if (data.geojson) {
       addOrUpdateLayer(data.layer_handle || toolName, data.geojson, toolName, { syncedToBridge: true });
     }
-    if (data.raster_overlay && data.raster_overlay.data_url && data.raster_overlay.bounds) {
-      addOrUpdateRasterLayer(`${toolName}_raster`, data.raster_overlay.data_url, data.raster_overlay.bounds, toolName);
+    if (Array.isArray(data.raster_stack) && data.raster_stack.length) {
+      loadRasterStack(data.raster_stack, toolName);
+    } else if (data.raster_overlay && data.raster_overlay.data_url && data.raster_overlay.bounds) {
+      const rHandle = data.raster_overlay.handle || `${toolName}_raster`;
+      addOrUpdateRasterLayer(rHandle, data.raster_overlay.data_url, data.raster_overlay.bounds, toolName, {
+        month: data.result && data.result.scene_date ? String(data.result.scene_date).slice(0, 7) : null,
+        sceneDate: data.result && data.result.scene_date ? String(data.result.scene_date).slice(0, 10) : null,
+        sceneId: data.result && data.result.scene_id ? String(data.result.scene_id) : null,
+        statistics: data.result && data.result.statistics ? data.result.statistics : null
+      });
     }
     if (!(opts && opts.quiet)) {
       appendToolCard({
@@ -1283,6 +1434,17 @@
 
   async function runPreset(key) {
     if (key === 'stac_valencia') return runMission('valencia-stac');
+    if (key === 'ucayali_amazon') {
+      showToast('Querying AWS Earth Search STAC for Ucayali River (Peruvian Amazon)...');
+      appendLog('TOOL', 'Preset: Ucayali River Meandering Bends (Peru)');
+      return executeToolWithCard('stac_search', {
+        bbox: [-74.55, -8.72, -74.35, -8.52],
+        collections: ['sentinel-2-l2a'],
+        datetime_range: '2024-06-01/2024-10-31',
+        max_cloud_cover: 20,
+        limit: 8
+      });
+    }
     if (key === 'stac_paris') {
       return executeToolWithCard('stac_search', {
         bbox: [2.25, 48.80, 2.42, 48.92],
@@ -1415,12 +1577,16 @@
     return executeToolWithCard('eo_geocode', { query: prompt });
   }
 
-  /* 55-Tool Catalog Runner */
+  /* 56-Tool Catalog Runner */
   function initCatalogUI() {
     const cat = window.EO_MCP_TOOLS_CATALOG;
     if (!cat) return;
     const pill = document.getElementById('tool-count-pill');
     if (pill) pill.textContent = `${cat.tool_count} Tools`;
+    const localLbl = document.querySelector('#mode-local .lbl-full');
+    if (localLbl) localLbl.textContent = `Local Python (${cat.tool_count})`;
+    const runnerTab = document.getElementById('tab-runner-btn');
+    if (runnerTab) runnerTab.textContent = `All ${cat.tool_count} Tools`;
     const sel = document.getElementById('runner-category');
     if (sel) {
       sel.innerHTML = `<option value="">All ${cat.category_count} Categories (${cat.tool_count})</option>` +
@@ -1644,6 +1810,11 @@
     copySelectedMcp: copySelectedMcp,
     copySelectedCli: copySelectedCli,
     getActiveBbox: getActiveBbox,
+    loadRasterStack: loadRasterStack,
+    setTimeFrame: setTimeFrame,
+    stepTimeFrame: stepTimeFrame,
+    toggleTimePlay: toggleTimePlay,
+    hideTimeBar: hideTimeBar,
     getMap: function () { return map; }
   };
 

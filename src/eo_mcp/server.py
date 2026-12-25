@@ -32,6 +32,7 @@ from eo_mcp.core.raster import stream_cog_window
 from eo_mcp.core.spectral import (
     compute_ndvi,
     compute_ndwi,
+    compute_mndwi as compute_mndwi_aligned,
     compute_nbr,
     compute_evi,
     calculate_array_stats
@@ -1027,8 +1028,8 @@ def calculate_spectral_index(
             return json.dumps({"error": f"No cloud-free scenes found for {collection} in {datetime_range}."})
 
         index_upper = index.upper()
-        if index_upper not in ("NDVI", "NDWI", "NBR", "EVI"):
-            return json.dumps({"error": f"Unsupported index '{index}'. Use NDVI, NDWI, or NBR."})
+        if index_upper not in ("NDVI", "NDWI", "MNDWI", "NBR", "EVI"):
+            return json.dumps({"error": f"Unsupported index '{index}'. Use NDVI, NDWI, MNDWI, NBR, or EVI."})
 
         scene = scenes[0]
         # Compact STAC summaries only keep asset *keys*. Re-fetch the full item so we
@@ -1054,6 +1055,13 @@ def calculate_spectral_index(
             green_arr, _ = stream_cog_window(green_url, tuple(bbox), resampling_factor=0.5)
             nir_arr, _ = stream_cog_window(nir_url, tuple(bbox), resampling_factor=0.5)
             result_arr = compute_ndwi(green_arr, nir_arr)
+
+        elif index_upper == "MNDWI":
+            green_url = resolve_stac_asset_href(item, "green", "B03")
+            swir1_url = resolve_stac_asset_href(item, "swir16", "B11")
+            green_arr, _ = stream_cog_window(green_url, tuple(bbox), resampling_factor=0.5)
+            swir1_arr, _ = stream_cog_window(swir1_url, tuple(bbox), resampling_factor=0.5)
+            result_arr = compute_mndwi_aligned(green_arr, swir1_arr)
 
         elif index_upper == "NBR":
             nir_url = resolve_stac_asset_href(item, "nir", "nir08", "B08")
@@ -1108,6 +1116,191 @@ def calculate_spectral_index(
 
     except Exception as exc:
         return json.dumps({"error": f"Spectral calculation failed: {str(exc)}"})
+
+
+
+@eo_tool()
+def calculate_monthly_spectral_stack(
+    bbox: List[float],
+    start_date: str,
+    end_date: str,
+    index: str = "MNDWI",
+    collection: str = "sentinel-2-l2a",
+    max_cloud_cover: float = 20.0,
+    max_months: int = 12
+) -> str:
+    """
+    Build a monthly time-series stack of deterministic spectral index rasters
+    (NDVI, NDWI, MNDWI, or NBR) by selecting the clearest scene per calendar month
+    from AWS Earth Search STAC and streaming only intersecting COG windows.
+
+    Zero-config: Uses open HTTP 206 byte-range COG reads. No API keys required.
+
+    Args:
+        bbox: Bounding box [min_lon, min_lat, max_lon, max_lat] in WGS84.
+        start_date: Start date YYYY-MM-DD (inclusive).
+        end_date: End date YYYY-MM-DD (inclusive).
+        index: Spectral index ('MNDWI', 'NDWI', 'NDVI', or 'NBR'). Default 'MNDWI'.
+        collection: STAC collection ('sentinel-2-l2a' or 'landsat-c2-l2').
+        max_cloud_cover: Maximum scene cloud cover percentage (0 - 100). Default 20.0.
+        max_months: Maximum number of monthly frames to render (1 - 24). Default 12.
+
+    Returns:
+        JSON string containing chronological monthly frames with preview PNG paths,
+        per-month statistics, cloud cover, scene IDs, and skipped-month notes.
+    """
+    try:
+        idx_upper = str(index or "MNDWI").upper().strip()
+        if idx_upper not in ("NDVI", "NDWI", "MNDWI", "NBR"):
+            return json.dumps({"error": f"Unsupported index '{index}'. Use NDVI, NDWI, MNDWI, or NBR."})
+
+        s_date = str(start_date).strip()[:10]
+        e_date = str(end_date).strip()[:10]
+        dt_range = f"{s_date}T00:00:00Z/{e_date}T23:59:59Z"
+        cap_months = max(1, min(24, int(max_months)))
+
+        client = get_stac_client(EARTH_SEARCH_STAC_URL)
+        search = client.search(
+            collections=[collection],
+            bbox=list(bbox),
+            datetime=dt_range,
+            query={"eo:cloud_cover": {"lt": float(max_cloud_cover)}},
+            max_items=150,
+        )
+        items = list(search.items())
+        if not items:
+            return json.dumps({
+                "error": f"No scenes found for {collection} in {s_date}/{e_date} under {max_cloud_cover}% cloud cover."
+            })
+
+        # Pick lowest cloud-cover scene per YYYY-MM
+        best_by_month: Dict[str, Any] = {}
+        for item in items:
+            dt_val = item.datetime.isoformat() if item.datetime else str(item.properties.get("datetime", ""))
+            ym = dt_val[:7]
+            if len(ym) != 7:
+                continue
+            cc = float(item.properties.get("eo:cloud_cover", 100.0))
+            prev = best_by_month.get(ym)
+            if prev is None or cc < prev[0]:
+                best_by_month[ym] = (cc, dt_val, item)
+
+        sorted_months = sorted(best_by_month.keys())
+        if len(sorted_months) > cap_months:
+            # Evenly sample across the full time span when more months exist
+            step_idx = np.linspace(0, len(sorted_months) - 1, cap_months).round().astype(int)
+            chosen_months = [sorted_months[int(i)] for i in sorted(set(step_idx))]
+        else:
+            chosen_months = sorted_months
+
+        colormap = "rdylgn"
+        vmin, vmax = -0.2, 0.85
+        if idx_upper in ("NDWI", "MNDWI"):
+            colormap = "blues"
+            vmin, vmax = -0.6, 0.6
+        elif idx_upper == "NBR":
+            colormap = "ylorrd"
+            vmin, vmax = -0.5, 0.8
+
+        frames = []
+        skipped_errors = []
+        bbox_tuple = tuple(float(x) for x in bbox)
+
+        for ym in chosen_months:
+            cc, dt_val, item = best_by_month[ym]
+            try:
+                if idx_upper == "NDVI":
+                    b_nir = resolve_stac_asset_href(item, "nir", "nir08", "B08")
+                    b_red = resolve_stac_asset_href(item, "red", "B04")
+                    arr = compute_ndvi(
+                        stream_cog_window(b_nir, bbox_tuple, resampling_factor=0.5)[0],
+                        stream_cog_window(b_red, bbox_tuple, resampling_factor=0.5)[0],
+                    )
+                elif idx_upper == "NDWI":
+                    b_grn = resolve_stac_asset_href(item, "green", "B03")
+                    b_nir = resolve_stac_asset_href(item, "nir", "nir08", "B08")
+                    arr = compute_ndwi(
+                        stream_cog_window(b_grn, bbox_tuple, resampling_factor=0.5)[0],
+                        stream_cog_window(b_nir, bbox_tuple, resampling_factor=0.5)[0],
+                    )
+                elif idx_upper == "MNDWI":
+                    b_grn = resolve_stac_asset_href(item, "green", "B03")
+                    b_sw1 = resolve_stac_asset_href(item, "swir16", "B11")
+                    arr = compute_mndwi_aligned(
+                        stream_cog_window(b_grn, bbox_tuple, resampling_factor=0.5)[0],
+                        stream_cog_window(b_sw1, bbox_tuple, resampling_factor=0.5)[0],
+                    )
+                else:  # NBR
+                    b_nir = resolve_stac_asset_href(item, "nir", "nir08", "B08")
+                    b_sw2 = resolve_stac_asset_href(item, "swir22", "B12")
+                    arr = compute_nbr(
+                        stream_cog_window(b_nir, bbox_tuple, resampling_factor=0.5)[0],
+                        stream_cog_window(b_sw2, bbox_tuple, resampling_factor=0.5)[0],
+                    )
+
+                stats = calculate_array_stats(arr)
+                if stats.get("count", 0) == 0:
+                    skipped_errors.append(f"{ym}: no valid pixels")
+                    continue
+
+                water_pct = None
+                if idx_upper in ("NDWI", "MNDWI"):
+                    valid = arr[~np.isnan(arr)]
+                    water_pct = round(float(np.mean(valid > 0.0) * 100.0), 2) if len(valid) else 0.0
+                    stats["water_pct"] = water_pct
+
+                handle_tag = f"{idx_upper.lower()}_{ym.replace('-', '_')}"
+                vis = export_visual_artifacts(
+                    array=arr,
+                    bbox=list(bbox_tuple),
+                    name=handle_tag,
+                    colormap=colormap,
+                    vmin=vmin,
+                    vmax=vmax,
+                    title=f"{idx_upper} {ym} ({item.id})",
+                    metrics=stats,
+                    export_geotiff_raster=False,
+                )
+                frames.append({
+                    "handle": handle_tag,
+                    "month": ym,
+                    "label": f"{idx_upper} {ym}",
+                    "scene_id": item.id,
+                    "scene_date": dt_val[:10],
+                    "cloud_cover": round(cc, 2),
+                    "bbox": list(bbox_tuple),
+                    "statistics": stats,
+                    "preview_path": vis["preview_path"],
+                    "preview_png": vis["visual_artifacts"]["preview_png"],
+                    "colormap": colormap,
+                    "vmin": vmin,
+                    "vmax": vmax,
+                })
+            except Exception as frame_exc:
+                skipped_errors.append(f"{ym}: {frame_exc}")
+
+        if not frames:
+            return json.dumps({
+                "error": "No monthly frames could be rendered.",
+                "skipped_errors": skipped_errors,
+            })
+
+        return json.dumps({
+            "index": idx_upper,
+            "collection": collection,
+            "bbox": list(bbox_tuple),
+            "start_date": s_date,
+            "end_date": e_date,
+            "max_cloud_cover": float(max_cloud_cover),
+            "months_available": len(sorted_months),
+            "months_rendered": len(frames),
+            "skipped_notes": skipped_errors,
+            "preview_path": frames[-1]["preview_path"],
+            "visual_artifacts": {"preview_png": frames[-1]["preview_png"]},
+            "frames": frames,
+        }, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Monthly spectral stack failed: {str(exc)}"})
 
 
 @eo_tool()

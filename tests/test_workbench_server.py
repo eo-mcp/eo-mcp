@@ -231,3 +231,49 @@ def test_layers_lifecycle_and_artifact_traversal(bridge_env):
 
     assert _http_req(base_url, "/api/artifacts/sample.png")[0] == 200
     assert _http_req(base_url, "/api/artifacts/..%2Fpyproject.toml")[0] == 403
+
+
+def test_raster_overlay_handle_and_stack(tmp_path: Path):
+    """Date-stamped single overlays and multi-frame raster stacks encode inline PNGs cleanly."""
+    from eo_mcp.workbench_server import _extract_inline_raster_overlay, _extract_inline_raster_stack
+
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc`\xf8\xff\xff?"
+        b"\x00\x05\xfe\x02\xfe\xa7V\xbd\xf0\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    p1 = tmp_path / "mndwi_2024_06.png"
+    p2 = tmp_path / "mndwi_2024_07.png"
+    p1.write_bytes(png_bytes)
+    p2.write_bytes(png_bytes)
+
+    single = _extract_inline_raster_overlay(
+        {
+            "index": "MNDWI",
+            "scene_date": "2024-06-15T15:00:00Z",
+            "bbox": [-74.55, -8.72, -74.35, -8.52],
+            "visual_artifacts": {"preview_png": str(p1)},
+        },
+        tmp_path,
+        {},
+    )
+    assert single is not None
+    assert single["handle"] == "mndwi_2024_06_15"
+    assert single["data_url"].startswith("data:image/png;base64,")
+
+    stack = _extract_inline_raster_stack(
+        {
+            "bbox": [-74.55, -8.72, -74.35, -8.52],
+            "frames": [
+                {"handle": "mndwi_2024_06", "month": "2024-06", "scene_id": "S2A_1", "scene_date": "2024-06-15", "cloud_cover": 2.1, "preview_png": str(p1), "statistics": {"water_pct": 18.4}},
+                {"handle": "mndwi_2024_07", "month": "2024-07", "scene_id": "S2B_2", "scene_date": "2024-07-10", "cloud_cover": 0.4, "preview_png": str(p2), "statistics": {"water_pct": 16.9}},
+            ],
+        },
+        tmp_path,
+        {},
+    )
+    assert stack is not None and len(stack) == 2
+    assert stack[0]["handle"] == "mndwi_2024_06"
+    assert stack[1]["month"] == "2024-07"
+    assert stack[1]["statistics"]["water_pct"] == 16.9
+    assert all(fr["data_url"].startswith("data:image/png;base64,") for fr in stack)

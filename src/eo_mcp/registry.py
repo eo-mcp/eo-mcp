@@ -42,6 +42,7 @@ TOOL_CATEGORIES = {
         "description": "Spectral index computation, SAR radar backscatter, and elevation profile extraction.",
         "tools": [
             "calculate_spectral_index",
+            "calculate_monthly_spectral_stack",
             "query_spectral_indices",
             "compute_custom_spectral_index",
             "get_elevation_profile",

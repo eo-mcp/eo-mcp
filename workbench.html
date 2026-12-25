@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EO Spatial Workbench | eo-mcp</title>
-  <meta name="description" content="Full-screen interactive Earth Observation workbench for live STAC scene discovery, AOI bounding box drawing, Copernicus DEM elevation profiles, 280 spectral indices, and all 55 eo-mcp Python tools.">
+  <meta name="description" content="Full-screen interactive Earth Observation workbench for live STAC scene discovery, AOI bounding box drawing, Copernicus DEM elevation profiles, 280 spectral indices, and all 56 eo-mcp Python tools.">
   <meta property="og:title" content="EO Spatial Workbench | eo-mcp">
-  <meta property="og:description" content="Interactive planetary Earth Observation workbench powered by free Copernicus, Landsat, NASA EONET, and Open-Meteo feeds plus your local 55-tool eo-mcp Python bridge.">
+  <meta property="og:description" content="Interactive planetary Earth Observation workbench powered by free Copernicus, Landsat, NASA EONET, and Open-Meteo feeds plus your local 56-tool eo-mcp Python bridge.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://eo-mcp.github.io/assets/eo_mcp_logo.jpg">
   <link rel="icon" type="image/jpeg" href="assets/eo_mcp_logo.jpg">
@@ -398,7 +398,7 @@
     .band-sliders label { display: flex; flex-direction: column; gap: 2px; }
     .band-sliders input[type="range"] { width: 100%; accent-color: var(--accent); }
 
-    /* Right Panel: Copilot + 55-Tool Runner */
+    /* Right Panel: Copilot + 56-Tool Runner */
     .right-tabs {
       display: flex; border-bottom: 1px solid var(--border-color); background: var(--bg-subtle); flex-shrink: 0;
     }
@@ -597,6 +597,39 @@
     .welcome-tour-card.visible { display: block; }
     .tour-highlight { outline: 3px solid var(--accent-orange) !important; outline-offset: -2px; }
 
+
+    /* Allow AOI drawing clicks to pass straight through vector footprints */
+    #map.drawing-active .leaflet-overlay-pane svg,
+    #map.drawing-active .leaflet-overlay-pane path { pointer-events: none !important; }
+
+    /* Floating Monthly Time-Series Player */
+    .timeseries-bar {
+      position: absolute; left: 50%; transform: translateX(-50%); bottom: 26px; z-index: 650;
+      display: none; align-items: center; gap: 8px; flex-wrap: nowrap;
+      width: min(640px, calc(100% - 140px));
+      background: rgba(10, 15, 29, 0.92); color: #f8fafc;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(34, 197, 94, 0.55); border-radius: 12px;
+      padding: 8px 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+      font-family: var(--font-mono);
+    }
+    .timeseries-bar.visible { display: flex; }
+    .ts-btn {
+      border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc; border-radius: 7px; padding: 4px 9px; font-family: var(--font-mono);
+      font-size: 0.72rem; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .ts-btn:hover { border-color: #22c55e; color: #4ade80; }
+    .ts-btn.primary { background: #22c55e; color: #052e16; border-color: #22c55e; }
+    .ts-btn.primary:hover { filter: brightness(1.08); color: #052e16; }
+    .ts-slider-wrap { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 140px; }
+    .ts-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 0.68rem; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .ts-meta strong { color: #4ade80; font-size: 0.74rem; }
+    #ts-scrubber { width: 100%; accent-color: #22c55e; margin: 0; cursor: pointer; }
+
     /* Mobile nav */
     .mobile-only, .mobile-bottom-nav { display: none; }
 
@@ -658,13 +691,13 @@
         <img src="assets/eo_mcp_logo.jpg" alt="eo-mcp logo">
         <span class="brand-text">eo-mcp Workbench</span>
       </a>
-      <span class="badge-pill" id="tool-count-pill">55 Tools</span>
+      <span class="badge-pill" id="tool-count-pill">56 Tools</span>
     </div>
 
     <div class="mode-bar" role="group" aria-label="Execution Mode">
       <button id="mode-browser" class="mode-pill active" type="button" onclick="EOWB.setMode('browser')"><span class="lbl-full">Browser Engine</span><span class="lbl-short">Browser</span></button>
       <button id="mode-llm" class="mode-pill" type="button" onclick="EOWB.setMode('llm')"><span class="lbl-full">BYO LLM</span><span class="lbl-short">LLM</span></button>
-      <button id="mode-local" class="mode-pill" type="button" onclick="EOWB.setMode('local')"><span class="lbl-full">Local Python (55)</span><span class="lbl-short">Local</span></button>
+      <button id="mode-local" class="mode-pill" type="button" onclick="EOWB.setMode('local')"><span class="lbl-full">Local Python (56)</span><span class="lbl-short">Local</span></button>
     </div>
 
     <button id="bridge-status-pill" class="bridge-dot" type="button" onclick="EOWB.pingLocalBridge(true)" title="Check connection to local eo-mcp serve bridge">
@@ -684,7 +717,7 @@
       <button id="toggle-left-btn" class="ctrl-btn active" type="button" onclick="EOWB.togglePanel('layers-panel', this)">Layers</button>
       <button id="toggle-bottom-btn" class="ctrl-btn active" type="button" onclick="EOWB.togglePanel('bottom-drawer', this)">Inspector</button>
       <button id="toggle-right-btn" class="ctrl-btn active" type="button" onclick="EOWB.togglePanel('copilot-panel', this)">Copilot</button>
-      <button id="cmd-palette-btn" class="ctrl-btn" type="button" onclick="EOAgent.openCommandPalette()" title="Search 55 tools &amp; 280 spectral indices (Ctrl+K)">Tools <kbd class="kbd-hint" style="font-size:0.65rem;opacity:0.75;">Ctrl+K</kbd></button>
+      <button id="cmd-palette-btn" class="ctrl-btn" type="button" onclick="EOAgent.openCommandPalette()" title="Search 56 tools &amp; 280 spectral indices (Ctrl+K)">Tools <kbd class="kbd-hint" style="font-size:0.65rem;opacity:0.75;">Ctrl+K</kbd></button>
       <button id="share-btn" class="ctrl-btn" type="button" onclick="EOAgent.openShareDialog()">Share</button>
       <button id="help-btn" class="ctrl-btn active" type="button" onclick="EOAgent.openHelpDialog()" title="Workbench Help (?)">?</button>
       <a href="docs.html" class="ctrl-link hide-mobile">Docs</a>
@@ -778,6 +811,20 @@
           </div>
         </div>
 
+        <div id="timeseries-bar" class="timeseries-bar" role="region" aria-label="Monthly time-series player">
+          <button id="ts-prev-btn" class="ts-btn" type="button" onclick="EOWB.stepTimeFrame(-1)" aria-label="Previous frame">&lt;</button>
+          <button id="ts-play-btn" class="ts-btn primary" type="button" onclick="EOWB.toggleTimePlay()">Play</button>
+          <button id="ts-next-btn" class="ts-btn" type="button" onclick="EOWB.stepTimeFrame(1)" aria-label="Next frame">&gt;</button>
+          <div class="ts-slider-wrap">
+            <div class="ts-meta">
+              <strong id="ts-label">No frames</strong>
+              <span id="ts-telemetry"></span>
+            </div>
+            <input id="ts-scrubber" type="range" min="0" max="0" value="0" step="1" oninput="EOWB.setTimeFrame(Number(this.value))" aria-label="Time series frame scrubber">
+          </div>
+          <button class="ts-btn" type="button" onclick="EOWB.hideTimeBar()" aria-label="Hide time slider">X</button>
+        </div>
+
         <div id="cursor-hud" class="cursor-hud">Lat 39.46, Lon -0.37 | EPSG:32630</div>
       </div>
 
@@ -848,11 +895,11 @@
       </section>
     </main>
 
-    <!-- Right Panel: EO Copilot & 55-Tool Runner -->
+    <!-- Right Panel: EO Copilot & 56-Tool Runner -->
     <aside id="copilot-panel" class="side-panel right" aria-label="EO Copilot and Tool Runner">
       <div class="right-tabs">
         <button id="tab-copilot-btn" class="right-tab active" type="button" onclick="EOWB.switchRightTab('copilot')">Copilot &amp; Feeds</button>
-        <button id="tab-runner-btn" class="right-tab" type="button" onclick="EOWB.switchRightTab('runner')">All 55 Tools</button>
+        <button id="tab-runner-btn" class="right-tab" type="button" onclick="EOWB.switchRightTab('runner')">All 56 Tools</button>
         <button class="mini-btn mobile-only" style="margin:6px;" type="button" onclick="EOWB.showMobileMap()" aria-label="Close Copilot">X</button>
       </div>
 
@@ -882,7 +929,7 @@
         </div>
 
         <div id="local-config-box" class="settings-card" style="display:none;">
-          <div style="font-weight:700; margin-bottom:5px;">Local Python Bridge (All 55 eo-mcp Tools)</div>
+          <div style="font-weight:700; margin-bottom:5px;">Local Python Bridge (All 56 eo-mcp Tools)</div>
           <div style="display:flex; gap:5px; margin-bottom:5px; flex-wrap:wrap;">
             <input id="local-bridge-url" class="field-input" style="flex:1; min-width:130px;" type="text" value="http://127.0.0.1:8765" aria-label="Local bridge URL">
             <input id="local-bridge-token" class="field-input" style="flex:1; min-width:130px;" type="password" autocomplete="off" spellcheck="false" placeholder="Token from eo-mcp serve" aria-label="Local bridge token">
@@ -911,6 +958,7 @@
 
         <div class="preset-strip" aria-label="Quick EO Presets">
           <button class="preset-chip" type="button" onclick="EOWB.runPreset('stac_valencia')">S2 Valencia</button>
+          <button class="preset-chip" type="button" onclick="EOWB.runPreset('ucayali_amazon')">Amazon River</button>
           <button class="preset-chip" type="button" onclick="EOWB.runPreset('stac_paris')">Landsat Paris</button>
           <button class="preset-chip" type="button" onclick="EOWB.runPreset('dem_alps')">DEM Alps</button>
           <button class="preset-chip" type="button" onclick="EOWB.runPreset('wildfires')">Wildfires</button>
@@ -922,7 +970,7 @@
         <div id="agent-stream-log" class="stream-log">
           <div class="log-item">
             <span class="log-badge b-ready">READY</span>
-            <span>eo-mcp Spatial Workbench ready. Launch a live STAC mission, draw an AOI box, explore 280 spectral indices, or connect <code>eo-mcp serve</code> for all 55 Python tools.</span>
+            <span>eo-mcp Spatial Workbench ready. Launch a live STAC mission, draw an AOI box, explore 280 spectral indices, or connect <code>eo-mcp serve</code> for all 56 Python tools.</span>
           </div>
         </div>
 
@@ -935,12 +983,12 @@
         </div>
       </div>
 
-      <!-- 55-Tool Runner Pane -->
+      <!-- 56-Tool Runner Pane -->
       <div id="pane-runner" class="right-pane">
         <div class="runner-controls">
-          <input id="runner-search" class="field-input" type="search" placeholder="Search all 55 tools..." oninput="EOWB.filterCatalogTools()">
+          <input id="runner-search" class="field-input" type="search" placeholder="Search all 56 tools..." oninput="EOWB.filterCatalogTools()">
           <select id="runner-category" class="field-input" onchange="EOWB.filterCatalogTools()">
-            <option value="">All 9 Categories (55)</option>
+            <option value="">All 9 Categories (56)</option>
           </select>
         </div>
         <div id="runner-tool-list" class="tool-catalog-list"></div>
@@ -984,7 +1032,7 @@
   <!-- Command Palette Dialog (Ctrl+K) -->
   <dialog id="command-palette-dialog" class="wb-dialog" aria-label="Tool and Index Command Palette">
     <div class="palette-header">
-      <input id="palette-search" class="field-input" type="search" placeholder="Search 55 tools, 280 spectral indices, or live missions..." oninput="EOAgent.filterPalette()">
+      <input id="palette-search" class="field-input" type="search" placeholder="Search 56 tools, 280 spectral indices, or live missions..." oninput="EOAgent.filterPalette()">
       <button type="button" class="mini-btn" onclick="EOAgent.closeCommandPalette()">Esc</button>
     </div>
     <div id="palette-results" class="palette-list"></div>
@@ -994,7 +1042,7 @@
   <dialog id="help-dialog" class="wb-dialog" aria-label="eo-mcp Workbench Help Center">
     <div class="help-dialog-shell">
       <div class="help-header">
-        <strong style="font-size:0.94rem;">eo-mcp Workbench Help Center (55 Tools, 280 Indices)</strong>
+        <strong style="font-size:0.94rem;">eo-mcp Workbench Help Center (56 Tools, 280 Indices)</strong>
         <button type="button" class="mini-btn" onclick="EOAgent.closeHelpDialog()">Close</button>
       </div>
       <div class="help-body">
@@ -1003,18 +1051,18 @@
           <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-modes', this)">Execution Modes</button>
           <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-aoi', this)">AOI &amp; Layers</button>
           <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-stac', this)">Live STAC &amp; Missions</button>
-          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-tools', this)">55 Tools &amp; 280 Indices</button>
+          <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-tools', this)">56 Tools &amp; 280 Indices</button>
           <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-bridge', this)">Local Bridge</button>
           <button type="button" class="help-tab-btn" onclick="EOAgent.switchHelpTab('h-keys', this)">Shortcuts</button>
         </nav>
         <div class="help-content">
           <section id="h-start" class="help-pane active">
             <h3>Quick Start</h3>
-            <p>Explore live satellite archives directly in your browser with zero setup, or attach your local Python server for full 55-tool compute:</p>
+            <p>Explore live satellite archives directly in your browser with zero setup, or attach your local Python server for full 56-tool compute:</p>
             <ul>
               <li>Click any <strong>1-Tap Live EO Mission</strong> (Sentinel-2 Valencia, NASA Wildfires, Mont Blanc DEM) to load real remote sensing telemetry onto the map.</li>
               <li>Use <strong>Draw AOI</strong> to sketch a 2-click WGS84 bounding box, then run STAC discovery or copy an exact <code>eo-mcp</code> tool call.</li>
-              <li>Switch to <strong>All 55 Tools</strong> (or press <code>Ctrl+K</code>) to inspect JSON schemas, generate CLI commands, or execute live tools.</li>
+              <li>Switch to <strong>All 56 Tools</strong> (or press <code>Ctrl+K</code>) to inspect JSON schemas, generate CLI commands, or execute live tools.</li>
             </ul>
           </section>
           <section id="h-modes" class="help-pane">
@@ -1022,7 +1070,7 @@
             <ul>
               <li><strong>Browser Engine:</strong> Runs 7 client-side tools with zero API key: AWS Earth Search STAC, OSM Nominatim geocoding, NASA EONET wildfires, Open-Meteo elevation profiles, 280 spectral indices, collections catalog, and tool discovery.</li>
               <li><strong>BYO LLM:</strong> Paste an OpenAI, Google AI Studio, or OpenRouter key (kept in memory only). Calls browser tools directly and merges Top-12 routed Python tools when <code>eo-mcp serve</code> is connected.</li>
-              <li><strong>Local Python (55):</strong> Connects to <code>eo-mcp serve</code> on loopback with a per-run Bearer token for full COG streaming, Sentinel-1 SAR, dNBR burn severity, flood inundation, pipelines, and Earth Engine workflows.</li>
+              <li><strong>Local Python (56):</strong> Connects to <code>eo-mcp serve</code> on loopback with a per-run Bearer token for full COG streaming, Sentinel-1 SAR, dNBR burn severity, flood inundation, pipelines, and Earth Engine workflows.</li>
             </ul>
           </section>
           <section id="h-aoi" class="help-pane">
@@ -1043,17 +1091,17 @@
             </ul>
           </section>
           <section id="h-tools" class="help-pane">
-            <h3>55 Tools &amp; 280 Spectral Indices</h3>
+            <h3>56 Tools &amp; 280 Spectral Indices</h3>
             <p>Tool schemas and spectral formulas are auto-generated directly from Python source via <code>scripts/generate_tools_catalog.py</code> so the site never drifts.</p>
             <p>Open the <strong>Spectral Math (280)</strong> tab in the bottom Inspector to search by domain and evaluate formulas live using reflectance sliders.</p>
           </section>
           <section id="h-bridge" class="help-pane">
             <h3>Local Python Bridge (eo-mcp serve)</h3>
-            <p>Run locally to unlock all 55 Python tools directly in your browser:</p>
+            <p>Run locally to unlock all 56 Python tools directly in your browser:</p>
             <p><code>eo-mcp serve --port 8765 --open</code></p>
             <ul>
               <li>Secured by exact Origin allowlist (<code>https://eo-mcp.github.io</code> + loopback), Host anti-rebinding check, and a per-run Bearer token printed at startup.</li>
-              <li>Paste the token into the <strong>Local Python (55)</strong> panel and click <strong>Connect</strong>.</li>
+              <li>Paste the token into the <strong>Local Python (56)</strong> panel and click <strong>Connect</strong>.</li>
               <li>Passing <code>--allow-origin ORIGIN</code> trusts additional exact origins.</li>
             </ul>
           </section>

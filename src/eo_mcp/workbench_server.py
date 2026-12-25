@@ -35,6 +35,7 @@ TOKEN_ENV = "EO_MCP_BRIDGE_TOKEN"
 _MIN_TOKEN_LEN = 16
 _MAX_BODY_BYTES = 10_485_760
 _MAX_RASTER_INLINE_BYTES = 4_194_304
+_MAX_STACK_INLINE_BYTES = 16_777_216
 _DEFAULT_ROUTE_K = 12
 _MIN_PORT = 0
 _MAX_PORT = 65_535
@@ -493,13 +494,79 @@ def _extract_inline_raster_overlay(
         if not bounds:
             return None
         encoded = base64.b64encode(candidate_path.read_bytes()).decode("ascii")
-        return {
+        idx_name = str(decoded.get("index") or "").strip().lower()
+        s_date = str(decoded.get("scene_date") or "").strip()[:10].replace("-", "_")
+        handle: Optional[str] = None
+        if idx_name and s_date:
+            handle = re.sub(r"[^A-Za-z0-9_-]", "_", f"{idx_name}_{s_date}")
+        elif decoded.get("handle"):
+            handle = re.sub(r"[^A-Za-z0-9_-]", "_", str(decoded.get("handle")))
+        out: Dict[str, Any] = {
             "filename": candidate_path.name,
             "bounds": bounds,
             "data_url": f"data:image/png;base64,{encoded}",
         }
+        if handle:
+            out["handle"] = handle
+        return out
     except (OSError, ValueError):
         return None
+
+
+def _extract_inline_raster_stack(
+    decoded: Any, output_dir: Path, fallback_args: Dict[str, Any]
+) -> Optional[List[Dict[str, Any]]]:
+    """Encode chronological multi-frame tool results (frames[]) as inline base64 PNG overlays."""
+    if not isinstance(decoded, dict):
+        return None
+    raw_frames = decoded.get("frames")
+    if not isinstance(raw_frames, list) or not raw_frames:
+        return None
+
+    resolved_out = output_dir.resolve()
+    stack: List[Dict[str, Any]] = []
+    total_bytes = 0
+    for item in raw_frames:
+        if not isinstance(item, dict):
+            continue
+        png_cand = item.get("preview_png") or item.get("preview_path") or item.get("png_path")
+        if not isinstance(png_cand, str) or not png_cand.lower().endswith(".png"):
+            continue
+        try:
+            cp = Path(png_cand)
+            cp = (resolved_out / cp).resolve() if not cp.is_absolute() else cp.resolve()
+            if not cp.is_relative_to(resolved_out) or not cp.is_file():
+                continue
+            fsize = cp.stat().st_size
+            if fsize > _MAX_RASTER_INLINE_BYTES or (total_bytes + fsize) > _MAX_STACK_INLINE_BYTES:
+                continue
+            bounds = (
+                _extract_bounds_for_leaflet(item)
+                or _extract_bounds_for_leaflet(decoded)
+                or _extract_bounds_for_leaflet(fallback_args)
+            )
+            if not bounds:
+                continue
+            total_bytes += fsize
+            encoded = base64.b64encode(cp.read_bytes()).decode("ascii")
+            raw_handle = item.get("handle") or f"frame_{item.get('month') or len(stack) + 1}"
+            stack.append(
+                {
+                    "handle": re.sub(r"[^A-Za-z0-9_-]", "_", str(raw_handle)),
+                    "month": item.get("month"),
+                    "label": item.get("label") or raw_handle,
+                    "scene_id": item.get("scene_id"),
+                    "scene_date": item.get("scene_date"),
+                    "cloud_cover": item.get("cloud_cover"),
+                    "statistics": item.get("statistics") or {},
+                    "filename": cp.name,
+                    "bounds": bounds,
+                    "data_url": f"data:image/png;base64,{encoded}",
+                }
+            )
+        except (OSError, ValueError):
+            continue
+    return stack or None
 
 
 def _decode_tool_output(raw_output: Any) -> Tuple[Any, str, Optional[Dict[str, Any]]]:
@@ -852,8 +919,15 @@ class EOWorkbenchRequestHandler(BaseHTTPRequestHandler):
             except ValueError:
                 layer_handle = None
 
-        raster_overlay = _extract_inline_raster_overlay(
+        raster_stack = _extract_inline_raster_stack(
             decoded, self.server.wb_output_dir, resolved_args
+        )
+        raster_overlay = (
+            None
+            if raster_stack
+            else _extract_inline_raster_overlay(
+                decoded, self.server.wb_output_dir, resolved_args
+            )
         )
 
         self._write_json(
@@ -865,6 +939,7 @@ class EOWorkbenchRequestHandler(BaseHTTPRequestHandler):
                 "raw_text": raw_text,
                 "geojson": geojson,
                 "raster_overlay": raster_overlay,
+                "raster_stack": raster_stack,
                 "layer_handle": layer_handle,
                 "layers": self.server.wb_store.list_layers(),
                 "elapsed_ms": elapsed_ms,

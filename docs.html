@@ -832,7 +832,7 @@
       color: var(--ink);
     }
 
-    /* Complete 55-Tool Interactive Directory */
+    /* Complete 56-Tool Interactive Directory */
     .catalog-controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
     .catalog-search {
       flex: 1; min-width: 220px; padding: 9px 14px; border: 1px solid var(--line);
@@ -1185,10 +1185,10 @@
       <div class="docs-badge">Technical Reference &amp; Physical Foundations</div>
       <h1>Tools Reference &amp; Scientific Foundations</h1>
       <p>
-        Complete technical documentation for all <strong>55 registered <code>eo-mcp</code> tools</strong> across 9 categories plus <strong>280 spectral indices</strong>, covering execution workflows, input schemas, radiative transfer physics, mathematical formulations, and peer-reviewed citations.
+        Complete technical documentation for all <strong>56 registered <code>eo-mcp</code> tools</strong> across 9 categories plus <strong>280 spectral indices</strong>, covering execution workflows, input schemas, radiative transfer physics, mathematical formulations, and peer-reviewed citations.
       </p>
       <div class="cross-ref-banner" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
-        <span>Try any of the 55 tools interactively with live STAC footprints, DEM profiles, and your local <code>eo-mcp serve</code> bridge.</span>
+        <span>Try any of the 56 tools interactively with live STAC footprints, DEM profiles, and your local <code>eo-mcp serve</code> bridge.</span>
         <a href="workbench.html" class="btn btn-dark" style="padding:7px 15px;font-size:12.5px;">Launch Spatial Workbench &rarr;</a>
       </div>
       <div class="cross-ref-banner">
@@ -1207,7 +1207,7 @@
         <div class="sidebar-group">
           <div class="sidebar-heading">Architecture</div>
           <ul class="sidebar-links">
-            <li><a href="#complete-catalog">All 55 Tools Directory</a></li>
+            <li><a href="#complete-catalog">All 56 Tools Directory</a></li>
             <li><a href="#arch-overview">Overview &amp; Protocol</a></li>
             <li><a href="#cog-streaming">Cloud COG Streaming</a></li>
           </ul>
@@ -2224,16 +2224,16 @@
           </div>
         </section>
 
-        <!-- Complete 55-Tool Interactive Directory -->
+        <!-- Complete 56-Tool Interactive Directory -->
         <section id="complete-catalog" class="doc-section">
           <div class="doc-section-header">
-            <h2>Complete 55-Tool Schema Directory</h2>
+            <h2>Complete 56-Tool Schema Directory</h2>
             <p>Auto-generated directly from <code>eo_mcp.server</code> and <code>eo_mcp.registry</code>. Filter by category or keyword, inspect JSON input schemas, and launch tools straight inside the Spatial Workbench (local bridge command: <code>eo-mcp serve --open</code>).</p>
           </div>
           <div class="catalog-controls">
-            <input id="docs-catalog-search" class="catalog-search" type="search" placeholder="Search all 55 tools (e.g. gee_, wildfire, water_quality, opera)...">
+            <input id="docs-catalog-search" class="catalog-search" type="search" placeholder="Search all 56 tools (e.g. gee_, wildfire, water_quality, opera)...">
             <select id="docs-catalog-category" class="catalog-filter">
-              <option value="">All 9 Categories (55)</option>
+              <option value="">All 9 Categories (56)</option>
             </select>
           </div>
           <div id="docs-catalog-grid" class="catalog-grid">
@@ -2345,7 +2345,7 @@
         });
       }
 
-      // Hydrate Complete 55-Tool Schema Directory
+      // Hydrate Complete 56-Tool Schema Directory
       const cat = window.EO_MCP_TOOLS_CATALOG;
       const grid = document.getElementById('docs-catalog-grid');
       const searchEl = document.getElementById('docs-catalog-search');

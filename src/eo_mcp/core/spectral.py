@@ -11,7 +11,7 @@ References:
 - McFeeters, S. K. (1996). The use of the Normalized Difference Water Index (NDWI)
   in the delineation of open water features. International Journal of Remote Sensing,
   17(7), 1425-1432. DOI: 10.1080/01431169608948714
-- Gao, B.-C. (1996). NDWI—A normalized difference water index for remote sensing of
+- Gao, B.-C. (1996). NDWI-A normalized difference water index for remote sensing of
   vegetation liquid water from space. Remote Sensing of Environment, 58(3), 257-266.
   DOI: 10.1016/S0034-4257(96)00067-3
 - Key, C. H., & Benson, N. C. (2006). Landscape Assessment (LA): Sampling and analysis
@@ -25,6 +25,30 @@ References:
 
 from typing import Dict, Tuple
 import numpy as np
+from PIL import Image
+
+
+def _align_arrays(a: np.ndarray, b: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Align two 2D or 3D (1, H, W) arrays to the finer spatial grid using bilinear resampling."""
+    a_arr = np.asarray(a, dtype=np.float32)
+    b_arr = np.asarray(b, dtype=np.float32)
+    if a_arr.ndim == 3 and a_arr.shape[0] == 1:
+        a_arr = a_arr[0]
+    if b_arr.ndim == 3 and b_arr.shape[0] == 1:
+        b_arr = b_arr[0]
+    if a_arr.shape == b_arr.shape:
+        return a_arr, b_arr
+    target_h = max(a_arr.shape[0], b_arr.shape[0])
+    target_w = max(a_arr.shape[1], b_arr.shape[1])
+
+    def _resize(arr: np.ndarray) -> np.ndarray:
+        if arr.shape == (target_h, target_w):
+            return arr
+        img = Image.fromarray(arr.astype(np.float32), mode="F")
+        return np.asarray(img.resize((target_w, target_h), resample=Image.BILINEAR), dtype=np.float32)
+
+    return _resize(a_arr), _resize(b_arr)
+
 
 
 def compute_ndvi(nir: np.ndarray, red: np.ndarray) -> np.ndarray:
@@ -37,8 +61,7 @@ def compute_ndvi(nir: np.ndarray, red: np.ndarray) -> np.ndarray:
     - Tucker, C. J. (1979). Remote Sensing of Environment, 8(2), 127-150.
       DOI: 10.1016/0034-4257(79)90013-0
     """
-    nir = nir.astype(np.float32)
-    red = red.astype(np.float32)
+    nir, red = _align_arrays(nir, red)
     denominator = nir + red
     with np.errstate(divide="ignore", invalid="ignore"):
         ndvi = np.where(denominator != 0, (nir - red) / denominator, np.nan)
@@ -56,8 +79,7 @@ def compute_ndwi(green: np.ndarray, nir: np.ndarray) -> np.ndarray:
     - Gao, B.-C. (1996). Remote Sensing of Environment, 58(3), 257-266.
       DOI: 10.1016/S0034-4257(96)00067-3
     """
-    green = green.astype(np.float32)
-    nir = nir.astype(np.float32)
+    green, nir = _align_arrays(green, nir)
     denominator = green + nir
     with np.errstate(divide="ignore", invalid="ignore"):
         ndwi = np.where(denominator != 0, (green - nir) / denominator, np.nan)
@@ -72,8 +94,7 @@ def compute_nbr(nir: np.ndarray, swir2: np.ndarray) -> np.ndarray:
     References:
     - Key, C. H., & Benson, N. C. (2006). USDA Forest Service RMRS-GTR-164-CD, pp. LA 1-55.
     """
-    nir = nir.astype(np.float32)
-    swir2 = swir2.astype(np.float32)
+    nir, swir2 = _align_arrays(nir, swir2)
     denominator = nir + swir2
     with np.errstate(divide="ignore", invalid="ignore"):
         nbr = np.where(denominator != 0, (nir - swir2) / denominator, np.nan)
@@ -97,6 +118,24 @@ def compute_evi(nir: np.ndarray, red: np.ndarray, blue: np.ndarray, g: float = 2
         evi = np.where(denominator != 0, g * ((nir - red) / denominator), np.nan)
     return np.clip(evi, -1.0, 1.0)
 
+
+
+def compute_mndwi(green: np.ndarray, swir1: np.ndarray) -> np.ndarray:
+    """
+    Modified Normalized Difference Water Index: (Green - SWIR1) / (Green + SWIR1)
+    Ideal for turbid rivers and urban/sediment-rich open water detection.
+    Automatically aligns 10m Green (B03) and 20m SWIR1 (B11) arrays.
+
+    References:
+    - Xu, H. (2006). Modification of normalised difference water index (NDWI)
+      to enhance open water features in remotely sensed imagery. International
+      Journal of Remote Sensing, 27(14), 3025-3033.
+    """
+    green, swir1 = _align_arrays(green, swir1)
+    denominator = green + swir1
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mndwi = np.where(denominator != 0, (green - swir1) / denominator, np.nan)
+    return np.clip(mndwi, -1.0, 1.0)
 
 def calculate_array_stats(arr: np.ndarray) -> Dict[str, float]:
     """Calculate non-NaN summary statistics for an index array."""

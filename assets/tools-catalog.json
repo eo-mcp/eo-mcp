@@ -1,7 +1,7 @@
 {
   "name": "eo-mcp",
   "version": "0.1.0",
-  "tool_count": 55,
+  "tool_count": 56,
   "browser_tool_count": 7,
   "spectral_index_count": 280,
   "category_count": 9,
@@ -22,7 +22,7 @@
       "key": "spectral",
       "label": "Spectral & Terrain",
       "description": "Spectral index computation, SAR radar backscatter, and elevation profile extraction.",
-      "count": 5
+      "count": 6
     },
     {
       "key": "hazards",
@@ -606,6 +606,77 @@
         "format": "summary"
       },
       "cli_example": "eo-mcp burn-severity --bbox -120.2 38.6 -120.0 38.8"
+    },
+    {
+      "name": "calculate_monthly_spectral_stack",
+      "category": "spectral",
+      "category_label": "Spectral & Terrain",
+      "categories": [
+        "spectral"
+      ],
+      "runtime": "python",
+      "description": "Build a monthly time-series stack of deterministic spectral index rasters (NDVI, NDWI, MNDWI, or NBR) by selecting the clearest scene per calendar month from AWS Earth Search STAC and streaming only intersecting COG windows.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          },
+          "end_date": {
+            "title": "End Date",
+            "type": "string"
+          },
+          "index": {
+            "default": "MNDWI",
+            "title": "Index",
+            "type": "string"
+          },
+          "collection": {
+            "default": "sentinel-2-l2a",
+            "title": "Collection",
+            "type": "string"
+          },
+          "max_cloud_cover": {
+            "default": 20.0,
+            "title": "Max Cloud Cover",
+            "type": "number"
+          },
+          "max_months": {
+            "default": 12,
+            "title": "Max Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bbox",
+          "start_date",
+          "end_date"
+        ],
+        "title": "calculate_monthly_spectral_stackArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -74.55,
+          -8.72,
+          -74.35,
+          -8.52
+        ],
+        "start_date": "2024-06-01",
+        "end_date": "2024-10-31",
+        "index": "MNDWI",
+        "collection": "sentinel-2-l2a",
+        "max_cloud_cover": 20.0,
+        "max_months": 6
+      },
+      "cli_example": "eo-mcp  # MCP tool 'calculate_monthly_spectral_stack' via stdio or eo-mcp serve"
     },
     {
       "name": "calculate_spectral_index",

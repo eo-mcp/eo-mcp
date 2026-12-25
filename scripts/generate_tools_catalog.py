@@ -144,6 +144,15 @@ EXAMPLE_ARGS: Dict[str, Dict[str, Any]] = {
         "bbox": DEFAULT_VALENCIA_BBOX,
         "datetime_range": "2024-06-01/2024-06-30",
     },
+    "calculate_monthly_spectral_stack": {
+        "bbox": [-74.55, -8.72, -74.35, -8.52],
+        "start_date": "2024-06-01",
+        "end_date": "2024-10-31",
+        "index": "MNDWI",
+        "collection": "sentinel-2-l2a",
+        "max_cloud_cover": 20.0,
+        "max_months": 6,
+    },
     "get_elevation_profile": {
         "bbox": [6.80, 45.80, 6.95, 45.95],
         "calculate_slope": True,

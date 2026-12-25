@@ -21,12 +21,12 @@
     {
       selector: '.mode-bar',
       title: 'Three Execution Modes',
-      body: 'Run live public STAC feeds with zero key in Browser Engine, plug in your LLM key in BYO LLM, or connect eo-mcp serve for all 55 Python tools.'
+      body: 'Run live public STAC feeds with zero key in Browser Engine, plug in your LLM key in BYO LLM, or connect eo-mcp serve for all 56 Python tools.'
     },
     {
       selector: '#cmd-palette-btn',
       title: 'Command Palette (Ctrl+K)',
-      body: 'Jump instantly to any of the 55 eo-mcp tools, 280 spectral indices, or 1-tap live missions with keyboard navigation.'
+      body: 'Jump instantly to any of the 56 eo-mcp tools, 280 spectral indices, or 1-tap live missions with keyboard navigation.'
     },
     {
       selector: '#help-btn',
