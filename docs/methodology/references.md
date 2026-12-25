@@ -112,6 +112,13 @@ This repository and the `eo-mcp` planetary analysis tools are strictly grounded 
 - **Zhang, X., Friedl, M. A., Schaaf, C. B., Strahler, A. H., Hodges, J. C. F., Gao, F., Reed, B. C., & Huete, A. (2003).** Monitoring vegetation phenology using MODIS. *Remote Sensing of Environment*, 84(3), 471–475. [DOI: 10.1016/S0034-4257(02)00135-9](https://doi.org/10.1016/S0034-4257(02)00135-9)  
   *Implemented in:* `monitor_crop_phenology`. Curvature extremum extraction of vegetative phenological transitions.
 
+- **Sen, P. K. (1968).** Estimates of the regression coefficient based on Kendall's tau. *JASA*, 63(324), 1379–1389. [DOI: 10.1080/01621459.1968.10480934](https://doi.org/10.1080/01621459.1968.10480934)  
+  *Implemented in:* `analyze_spectral_trend`, `compute_trend_statistics`. Robust median-of-pairwise-slopes trend rate.
+- **Hamed, K. H., & Rao, A. R. (1998).** A modified Mann-Kendall trend test for autocorrelated data. *Journal of Hydrology*, 204(1–4), 182–196. [DOI: 10.1016/S0022-1694(97)00125-X](https://doi.org/10.1016/S0022-1694(97)00125-X)  
+  *Implemented in:* `analyze_spectral_trend`, `compute_trend_statistics`. Variance correction of S for serial correlation (default test).
+- **de Jong, R., de Bruin, S., de Wit, A., Schaepman, M. E., & Dent, D. L. (2011).** Analysis of monotonic greening and browning trends from global NDVI time-series. *Remote Sensing of Environment*, 115(2), 692–702. [DOI: 10.1016/j.rse.2010.10.011](https://doi.org/10.1016/j.rse.2010.10.011)  
+  *Implemented in:* `analyze_spectral_trend`. Annual-aggregate greening/browning trend testing.
+
 ---
 
 ## 9. Topographic Geodesy & Radar Hydrology

@@ -107,6 +107,8 @@ from eo_mcp.core.script_runner import (
 )
 from eo_mcp.core.spectral_registry import PLATFORM_BAND_MAPPINGS, registry as _spectral_registry
 from eo_mcp.core.zonal import compute_temporal_composite as _compute_temporal_composite
+from eo_mcp.core.trend import mann_kendall_trend
+from eo_mcp.core.index_series import INDEX_BANDS, annual_index_series
 from eo_mcp.utils.geo import geocode_place_name, point_to_bbox
 from eo_mcp.utils.visualizer import generate_ascii_preview, export_visual_artifacts
 from eo_mcp.registry import is_tool_enabled, discover_tools
@@ -2469,6 +2471,169 @@ def monitor_crop_phenology(
 
     except Exception as exc:
         return json.dumps({"error": f"Crop phenology analysis failed: {str(exc)}"})
+
+
+@eo_tool()
+def compute_trend_statistics(
+    values: List[Optional[float]],
+    dates: List[str],
+    test: str = "hamed_rao",
+    alpha: float = 0.05,
+    per: str = "year",
+    seasons: Optional[List[str]] = None,
+) -> str:
+    """
+    Sen's slope and a Mann-Kendall trend test on any time series you already have
+    (an NDVI series, reservoir areas, land-surface temperatures, OPERA water counts).
+    Deterministic and offline: no data is fetched, nothing is filled in.
+
+    Args:
+        values: Observations (null entries are dropped with their dates).
+        dates: One date per value: 'YYYY', 'YYYY-MM', 'YYYY-MM-DD' or ISO datetime.
+            Slopes use the real dates, so uneven spacing is handled.
+        test: 'hamed_rao' (default; modified MK for autocorrelated series),
+            'yue_wang', 'original', or 'seasonal' (needs seasons).
+        alpha: Significance level (default 0.05).
+        per: Slope unit, 'year' (default) or 'decade'.
+        seasons: For test='seasonal', one season label per value (e.g. the month).
+
+    Returns:
+        JSON with trend, significant, p_value, z, tau, S, Var(S), Sen's slope with its
+        confidence interval, n and notes.
+
+    References:
+    - Mann (1945) DOI: 10.2307/1907187; Kendall (1975); Sen (1968) DOI: 10.1080/01621459.1968.10480934
+    - Hamed & Rao (1998) DOI: 10.1016/S0022-1694(97)00125-X
+    - Yue & Wang (2004) DOI: 10.1023/B:WARM.0000043140.61082.60
+    - Hirsch, Slack & Smith (1982) DOI: 10.1029/WR018i001p00107
+    """
+    try:
+        res = mann_kendall_trend(values, dates, test=test, alpha=alpha, seasons=seasons, per=per)
+        res["source"] = "USER_SUPPLIED_SERIES"
+        return json.dumps(res, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Trend statistics failed: {exc}"})
+
+
+@eo_tool()
+def analyze_spectral_trend(
+    bbox: List[float],
+    start_year: int = 2017,
+    end_year: int = 2025,
+    index: str = "NDVI",
+    months: Optional[List[int]] = None,
+    max_cloud_cover: float = 30.0,
+    scenes_per_year: int = 3,
+    test: str = "hamed_rao",
+    alpha: float = 0.05,
+    per: str = "decade",
+    min_valid_years: Optional[int] = None,
+) -> str:
+    """
+    Multi-year greening/browning (or wetting/drying) trend of a spectral index over an area,
+    from real Sentinel-2 L2A scenes: one cloud-masked seasonal value per year, then
+    Sen's slope and a modified Mann-Kendall test across the years.
+
+    Per year, the least-cloudy scenes whose footprint covers the bbox inside the seasonal
+    window are read as COG windows; pixels are kept only where SCL is 4, 5 or 7
+    (vegetation, bare, unclassified; plus 6 water for NDWI) and reflectance is in
+    (0, 1.5]; DNs are scaled per asset, with the baseline-04.00 offset only where
+    Earth Search has not already removed it; a scene needs
+    >=50% clear pixels, and the year's value is the median of its scene means. Years
+    without a clear scene are reported as missing, never filled.
+
+    Args:
+        bbox: [min_lon, min_lat, max_lon, max_lat] in WGS84 (max 0.25 deg per side).
+        start_year: First year (default 2017; Sentinel-2 L2A coverage is sparse earlier).
+        end_year: Last year (default 2025).
+        index: 'NDVI' (default), 'NDMI', 'NBR' or 'NDWI'.
+        months: Contiguous season months within one calendar year (default [6, 7, 8];
+            e.g. [1, 2, 3] for a Southern Hemisphere summer).
+        max_cloud_cover: Scene-level eo:cloud_cover limit (default 30).
+        scenes_per_year: Clear scenes per year to take the median of (1-6, default 3).
+        test: 'hamed_rao' (default), 'yue_wang' or 'original'.
+        alpha: Significance level (default 0.05).
+        per: Slope unit, 'decade' (default) or 'year'.
+        min_valid_years: Years with a value needed (default: half the years, at least 4).
+
+    Returns:
+        JSON with the per-year series (scene ids, dates, clear fractions, skips) and the
+        trend result.
+
+    References:
+    - Sen (1968); Mann (1945); Hamed & Rao (1998) DOI: 10.1016/S0022-1694(97)00125-X
+    - de Jong et al. (2011) RSE 115(2) 692-702 DOI: 10.1016/j.rse.2010.10.011
+    - Forkel et al. (2013) Remote Sensing 5(5) 2113-2144 DOI: 10.3390/rs5052113
+    - Main-Knorn et al. (2017) Sen2Cor, Proc. SPIE 10427 DOI: 10.1117/12.2278218
+    - Method pattern after RustGIS cube.reduce + cube.trend (github.com/opengeos/RustGIS)
+    """
+    try:
+        if len(bbox) != 4 or bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
+            return json.dumps({"error": "bbox must be [min_lon, min_lat, max_lon, max_lat]."})
+        if (bbox[2] - bbox[0]) > 0.25 or (bbox[3] - bbox[1]) > 0.25:
+            return json.dumps({"error": "bbox is larger than 0.25 deg per side; use a smaller area."})
+        index = (index or "NDVI").upper()
+        if index not in INDEX_BANDS:
+            return json.dumps({"error": f"Unsupported index '{index}'. Use one of {sorted(INDEX_BANDS)}."})
+        months = sorted(set(months or [6, 7, 8]))
+        if any(m < 1 or m > 12 for m in months) or months != list(range(months[0], months[-1] + 1)):
+            return json.dumps({"error": "months must be a contiguous run within one calendar year, e.g. [6, 7, 8]."})
+        if start_year < 2015 or end_year < start_year or end_year - start_year > 14:
+            return json.dumps({"error": "Use 2015 <= start_year <= end_year, at most 15 years."})
+        if test == "seasonal":
+            return json.dumps({"error": "One value per year has no seasons; use hamed_rao, yue_wang or original."})
+        scenes_per_year = max(1, min(int(scenes_per_year), 6))
+        years = list(range(int(start_year), int(end_year) + 1))
+        need = min_valid_years if min_valid_years is not None else max(4, (len(years) + 1) // 2)
+
+        client = get_stac_client(EARTH_SEARCH_STAC_URL)
+
+        def _search(window):
+            search = client.search(
+                collections=["sentinel-2-l2a"],
+                bbox=bbox,
+                datetime=window,
+                query={"eo:cloud_cover": {"lt": max_cloud_cover}},
+                max_items=100,
+            )
+            return list(search.items())
+
+        series = annual_index_series(
+            bbox=bbox, years=years, months=months, index=index,
+            search_items=_search, read_window=stream_cog_window,
+            scenes_per_year=scenes_per_year,
+        )
+        valid = [s for s in series if s["value"] is not None]
+        out: Dict[str, Any] = {
+            "index": index,
+            "bbox": bbox,
+            "months": months,
+            "collection": "sentinel-2-l2a (Earth Search v1)",
+            "series": series,
+            "years_with_value": len(valid),
+            "years_requested": len(years),
+        }
+        if len(valid) < need:
+            out["error"] = (
+                f"Only {len(valid)} of {len(years)} years had a clear scene; {need} needed. "
+                "No trend computed and no values substituted."
+            )
+            out["source"] = "INSUFFICIENT_DATA"
+            return json.dumps(out, indent=2)
+        out["trend"] = mann_kendall_trend(
+            [s["value"] for s in valid], [str(s["year"]) for s in valid],
+            test=test, alpha=alpha, per=per,
+        )
+        out["source"] = "SENTINEL2_L2A_EARTH_SEARCH"
+        out["notice"] = (
+            "Each year is the median of up to scenes_per_year SCL-masked window means in the season. "
+            "A trend over a short series (under ~10 years) is indicative; the AOI mean hides "
+            "within-area contrasts, and sensor changes (S2A/B/C) are not cross-calibrated; the "
+            "processing-baseline 04.00 offset is handled per item."
+        )
+        return json.dumps(out, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Spectral trend analysis failed: {exc}"})
 
 
 @eo_tool()
