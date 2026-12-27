@@ -55,6 +55,9 @@ dependencies = [
 gee = [
     "earthengine-api>=0.1.390"
 ]
+terrio = [
+    "terrio>=0.13.1"
+]
 analysis = [
     "xarray>=2024.1.0",
     "rioxarray>=0.15.0",
