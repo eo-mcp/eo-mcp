@@ -893,6 +893,8 @@ def audit_wildfire_burn(
 
 
 FLOOD_POST_EVENT_WINDOW_DAYS = 20
+FLOOD_PRE_EVENT_WINDOW_DAYS = 60
+_SCL_CLOUD_MASK_CLASSES = (0, 1, 3, 8, 9, 10)
 
 
 def _scene_datetime(scene) -> datetime:
@@ -916,6 +918,14 @@ def _bbox_coverage(scene_bbox, aoi_bbox) -> float:
         return float(ix * iy / area) if area > 0 else 0.0
     except Exception:
         return 0.0
+
+
+def _mgrs_tile_from_id(scene_id: str) -> Optional[str]:
+    """Extract MGRS tile code (e.g. '34SEJ') from a Sentinel-2 Earth Search item ID."""
+    parts = str(scene_id or "").split("_")
+    if len(parts) >= 2 and len(parts[1]) == 5:
+        return parts[1]
+    return None
 
 
 def select_post_event_scene(scenes, event_dt: datetime, aoi_bbox):
@@ -946,8 +956,120 @@ def select_post_event_scene(scenes, event_dt: datetime, aoi_bbox):
     return ranked[0][1]
 
 
+def select_pre_event_scene(
+    scenes,
+    event_dt: datetime,
+    aoi_bbox,
+    preferred_mgrs_tile: Optional[str] = None,
+):
+    """Pick a pre-event baseline Sentinel-2 scene for permanent water separation.
+
+    Scenes acquired on or after the flood event date are never used. Among
+    pre-event scenes, full AOI coverage wins over partial; then matching the
+    post-event MGRS tile (when provided) for exact grid alignment; then lowest
+    cloud cover; then the most recent acquisition before the event.
+    """
+    event_day = event_dt.date()
+    ranked = []
+    for scene in scenes or []:
+        try:
+            when = _scene_datetime(scene)
+        except Exception:
+            continue
+        if when.date() >= event_day:
+            continue
+        coverage = _bbox_coverage(scene.bbox, aoi_bbox)
+        if coverage <= 0.0:
+            continue
+        cloud = scene.cloud_cover if scene.cloud_cover is not None else 100.0
+        tile_mismatch = (
+            preferred_mgrs_tile is not None
+            and _mgrs_tile_from_id(getattr(scene, "id", "")) != preferred_mgrs_tile
+        )
+        ranked.append(((coverage < 0.99, tile_mismatch, cloud, -when.timestamp(), -coverage), scene))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda pair: pair[0])
+    return ranked[0][1]
+
+
+def _resolve_pre_event_window(event_dt: datetime, pre_event_date_range: Optional[str]) -> str:
+    """Resolve a pre-event STAC datetime window strictly before event_dt."""
+    last_pre_day = event_dt - timedelta(days=1)
+    if not pre_event_date_range:
+        start_day = event_dt - timedelta(days=FLOOD_PRE_EVENT_WINDOW_DAYS)
+        return f"{start_day.strftime('%Y-%m-%d')}/{last_pre_day.strftime('%Y-%m-%d')}"
+    raw = str(pre_event_date_range).strip()
+    if "/" in raw:
+        start_s, end_s = [p.strip() for p in raw.split("/", 1)]
+        start_dt = datetime.fromisoformat(start_s.replace("Z", "").split("T")[0])
+        end_dt = datetime.fromisoformat(end_s.replace("Z", "").split("T")[0])
+        if end_dt.date() >= event_dt.date():
+            end_dt = last_pre_day
+        if start_dt.date() > end_dt.date():
+            start_dt = end_dt - timedelta(days=30)
+        return f"{start_dt.strftime('%Y-%m-%d')}/{end_dt.strftime('%Y-%m-%d')}"
+    anchor = datetime.fromisoformat(raw.replace("Z", "").split("T")[0])
+    end_dt = anchor if anchor.date() < event_dt.date() else last_pre_day
+    start_dt = end_dt - timedelta(days=30)
+    return f"{start_dt.strftime('%Y-%m-%d')}/{end_dt.strftime('%Y-%m-%d')}"
+
+
+def _s2_scale_offset(asset, properties: Optional[Dict[str, Any]] = None) -> tuple[float, float]:
+    """Return (scale, offset) for a Sentinel-2 L2A asset, avoiding double PB 04.00 offset."""
+    props = properties or {}
+    bands = (getattr(asset, "extra_fields", None) or {}).get("raster:bands") or []
+    b0 = bands[0] if bands else {}
+    scale = float(b0.get("scale", 0.0001 if bands else 1.0))
+    offset = float(b0.get("offset", 0.0))
+    if props.get("earthsearch:boa_offset_applied"):
+        offset = 0.0
+    elif offset == 0.0 and bands:
+        try:
+            if float(props.get("s2:processing_baseline", "0")) >= 4.0:
+                offset = -0.1
+        except (TypeError, ValueError):
+            pass
+    return scale, offset
+
+
+def _compute_flood_masks(
+    post_mndwi: np.ndarray,
+    post_valid: np.ndarray,
+    pre_mndwi: np.ndarray,
+    pre_valid: np.ndarray,
+    slope_deg: np.ndarray,
+    slope_threshold_deg: float,
+) -> Dict[str, np.ndarray]:
+    """Separate permanent water from new floodwater using a real pre-event MNDWI baseline.
+
+    Water is MNDWI > 0 (Xu 2006, Int. J. Remote Sens. 27(14), 3025-3033,
+    doi:10.1080/01431160600589179) on terrain with slope <= slope_threshold_deg
+    (Horn 1981). Flooded land is post-event water that was not water in the
+    pre-event baseline: flooded = post_water - baseline_water.
+    """
+    common_valid = post_valid & pre_valid & np.isfinite(post_mndwi) & np.isfinite(pre_mndwi)
+    steep_slopes = slope_deg > slope_threshold_deg
+    with np.errstate(invalid="ignore"):
+        raw_post_water = common_valid & (post_mndwi > 0.0)
+        raw_pre_water = common_valid & (pre_mndwi > 0.0)
+    shadow_false_positives = raw_post_water & steep_slopes
+    post_water = raw_post_water & (~steep_slopes)
+    baseline_water = raw_pre_water & (~steep_slopes)
+    permanent_water = post_water & baseline_water
+    inundated_land = post_water & (~baseline_water)
+    return {
+        "common_valid": common_valid,
+        "shadow_false_positives": shadow_false_positives,
+        "post_water": post_water,
+        "baseline_water": baseline_water,
+        "permanent_water": permanent_water,
+        "inundated_land": inundated_land,
+    }
+
+
 def detect_flood_inundation(
-    location: str,
+    location: Union[str, List[float]],
     flood_date: str,
     sensor: str = "auto",
     slope_threshold_deg: float = 5.0,
@@ -958,31 +1080,34 @@ def detect_flood_inundation(
     """
     Turnkey Flood Inundation Mapping & DEM Slope False-Positive Rejection ("Create with Compute" pattern).
 
-    Bundles geocoding, multi-temporal water extraction (Sentinel-1 SAR / optical MNDWI),
-    Copernicus DEM Horn (1981) central-difference slope terrain filtering (> 5.0° shadow rejection),
-    permanent water baseline separation, inundated land area quantification, perimeter vectorization,
-    and visual map generation into a single ergonomic call.
+    Bundles geocoding, multi-temporal water extraction (optical Sentinel-2 MNDWI),
+    Copernicus DEM Horn (1981) central-difference slope terrain filtering (> 5.0 deg shadow rejection),
+    real pre-event Sentinel-2 permanent water baseline separation (flooded = post_water - baseline_water),
+    inundated land area quantification, perimeter vectorization, and visual map generation.
 
     Args:
-        location: City/region name ('Thessaly, Greece', 'Pineios River') or bbox 'min_lon, min_lat, max_lon, max_lat'.
+        location: City/region name ('Thessaly, Greece', 'Pineios River') or bbox [min_lon, min_lat, max_lon, max_lat].
         flood_date: Flood event observation date ('YYYY-MM-DD').
         sensor: 'auto', 'optical' (Sentinel-2 MNDWI), or 'sar' (Sentinel-1 SAR).
-        slope_threshold_deg: Maximum permissible slope angle in degrees for standing water (default 5.0°).
-        pre_event_date_range: Optional baseline observation range for permanent water bodies.
+        slope_threshold_deg: Maximum permissible slope angle in degrees for standing water (default 5.0).
+        pre_event_date_range: Optional pre-event baseline date or range ('YYYY-MM-DD' or 'YYYY-MM-DD/YYYY-MM-DD')
+            for permanent water separation. Defaults to 60 days ending 1 day before flood_date.
         format: Output format ('summary' for JSON report or 'geojson').
         output_dir: Directory for exported visual artifacts (default './eo_outputs').
 
     Returns:
-        JSON string containing inundated land area (ha/km²), permanent water area, shadow area filtered,
-        severity rating, and visual artifact paths (.png, .html, .tif, .geojson).
+        JSON string containing inundated land area (ha/km2), permanent water area, baseline water area,
+        shadow area filtered, provenance, severity rating, and visual artifact paths.
     """
     try:
         bbox, display_name = resolve_aoi(location)
     except Exception as exc:
-        return json.dumps({"error": f"Failed to resolve location: {str(exc)}"})
+        return json.dumps({"status": "not_computed", "error": f"Failed to resolve location: {str(exc)}", "reason": f"Failed to resolve location: {str(exc)}"})
 
     if sensor.lower() == "sar":
         return json.dumps({
+            "status": "not_computed",
+            "reason": "Sentinel-1 backscatter was not read. No flood map was computed.",
             "error": "Sentinel-1 backscatter was not read. No flood map was computed.",
             "location": display_name,
             "flood_date": flood_date,
@@ -991,10 +1116,13 @@ def detect_flood_inundation(
     try:
         dt = datetime.fromisoformat(flood_date.replace("Z", "").split("T")[0])
     except Exception:
-        return json.dumps({"error": f"Could not read flood date '{flood_date}'."})
-    # Only scenes acquired on or after the event date can show the flood.
-    # Search a post-event window and choose the earliest scene that covers the
-    # box, instead of whichever scene the catalog happens to return first.
+        return json.dumps({
+            "status": "not_computed",
+            "reason": f"Could not read flood date '{flood_date}'.",
+            "error": f"Could not read flood date '{flood_date}'.",
+        })
+
+    # 1. Search post-event Sentinel-2 scenes (on or after flood_date).
     window = f"{dt.strftime('%Y-%m-%d')}/{(dt + timedelta(days=FLOOD_POST_EVENT_WINDOW_DAYS)).strftime('%Y-%m-%d')}"
     candidates = search_stac_catalog(
         catalog_url=EARTH_SEARCH_STAC_URL,
@@ -1014,37 +1142,90 @@ def detect_flood_inundation(
         limit=1,
     )
     if not scenes or not dem_scenes:
+        msg = (
+            "No post-event Sentinel-2 scene (cloud < 30%, acquired on or after the flood date) "
+            "or no Copernicus DEM tile for this box. No flood map was computed."
+            if not scenes else
+            "No Copernicus DEM tile for this box. No flood map was computed."
+        )
         return json.dumps({
-            "error": (
-                "No post-event Sentinel-2 scene (cloud < 30%, acquired on or after the flood date) "
-                "or no Copernicus DEM tile for this box. No flood map was computed."
-                if not scenes else
-                "No Copernicus DEM tile for this box. No flood map was computed."
-            ),
+            "status": "no_data",
+            "reason": msg,
+            "error": msg,
             "location": display_name,
             "flood_date": flood_date,
             "datetime_range": window,
         })
 
+    # 2. Search pre-event Sentinel-2 scenes strictly before flood_date for permanent water baseline.
+    try:
+        pre_window = _resolve_pre_event_window(dt, pre_event_date_range)
+    except Exception as exc:
+        msg = f"Could not parse pre_event_date_range '{pre_event_date_range}': {exc}."
+        return json.dumps({"status": "not_computed", "reason": msg, "error": msg, "location": display_name, "flood_date": flood_date})
+
+    post_tile = _mgrs_tile_from_id(chosen.id)
+    pre_candidates = search_stac_catalog(
+        catalog_url=EARTH_SEARCH_STAC_URL,
+        collections=["sentinel-2-l2a"],
+        bbox=bbox,
+        datetime_range=pre_window,
+        max_cloud_cover=20.0,
+        limit=50,
+    )
+    pre_chosen = select_pre_event_scene(pre_candidates, dt, bbox, preferred_mgrs_tile=post_tile)
+    if pre_chosen is None:
+        pre_candidates = search_stac_catalog(
+            catalog_url=EARTH_SEARCH_STAC_URL,
+            collections=["sentinel-2-l2a"],
+            bbox=bbox,
+            datetime_range=pre_window,
+            max_cloud_cover=30.0,
+            limit=50,
+        )
+        pre_chosen = select_pre_event_scene(pre_candidates, dt, bbox, preferred_mgrs_tile=post_tile)
+
+    if pre_chosen is None:
+        msg = (
+            f"No pre-event Sentinel-2 scene (cloud < 30%) found in {pre_window} to establish a "
+            "permanent water baseline. No flood map was computed."
+        )
+        return json.dumps({
+            "status": "no_data",
+            "reason": msg,
+            "error": msg,
+            "location": display_name,
+            "flood_date": flood_date,
+            "baseline_window": pre_window,
+        })
+
     try:
         client = get_stac_client(EARTH_SEARCH_STAC_URL)
-        item = client.get_collection("sentinel-2-l2a").get_item(scenes[0].id)
+        item = client.get_collection("sentinel-2-l2a").get_item(chosen.id)
+        pre_item = client.get_collection("sentinel-2-l2a").get_item(pre_chosen.id)
         dem_item = client.get_collection("cop-dem-glo-30").get_item(dem_scenes[0].id)
 
-        def _href(source, keys):
+        def _asset(source, keys):
             for key in keys:
                 asset = source.assets.get(key)
                 if asset is not None and getattr(asset, "href", None):
-                    return asset.href
+                    return asset
             raise KeyError(",".join(keys))
 
-        def _band(source, keys):
-            arr, profile = stream_cog_window(_href(source, keys), tuple(bbox), resampling_factor=0.5)
+        def _band(source, keys, apply_reflectance: bool = False):
+            asset = _asset(source, keys)
+            arr, profile = stream_cog_window(asset.href, tuple(bbox), resampling_factor=0.5)
             if profile.get("fallback"):
                 raise RuntimeError("synthetic raster")
             if arr.ndim == 3:
                 arr = arr[0]
-            return np.ma.filled(arr.astype(np.float32), np.nan) if np.ma.isMaskedArray(arr) else arr.astype(np.float32)
+            out = np.ma.filled(arr.astype(np.float32), np.nan) if np.ma.isMaskedArray(arr) else arr.astype(np.float32)
+            if apply_reflectance:
+                out = np.where(out == 0, np.nan, out)
+                scale, offset = _s2_scale_offset(asset, getattr(source, "properties", None))
+                out = out * scale + offset
+                out = np.where(np.isfinite(out), np.clip(out, 0.0, 1.5), np.nan)
+            return out
 
         def _on(source, shape):
             if source.shape == shape:
@@ -1053,52 +1234,78 @@ def detect_flood_inundation(
             cols = np.linspace(0, source.shape[1] - 1, shape[1]).astype(int)
             return source[rows][:, cols]
 
-        green_arr = _band(item, ("green",))
-        green_arr = np.where(green_arr == 0, np.nan, green_arr)
-        swir1_arr = _on(_band(item, ("swir16", "swir22")), green_arr.shape)
-        swir1_arr = np.where(swir1_arr == 0, np.nan, swir1_arr)
-        dem_arr = _on(_band(dem_item, ("data",)), green_arr.shape)
+        def _read_s2_mndwi(stac_item, target_shape=None):
+            g = _band(stac_item, ("green",), apply_reflectance=True)
+            shape = target_shape or g.shape
+            if g.shape != shape:
+                g = _on(g, shape)
+            s = _on(_band(stac_item, ("swir16", "swir22"), apply_reflectance=True), shape)
+            valid = np.isfinite(g) & np.isfinite(s)
+            if stac_item.assets.get("scl") is not None:
+                scl = _on(_band(stac_item, ("scl",), apply_reflectance=False), shape)
+                valid = valid & (~np.isin(np.round(np.nan_to_num(scl, nan=0.0)).astype(int), _SCL_CLOUD_MASK_CLASSES))
+            denom = g + s
+            with np.errstate(divide="ignore", invalid="ignore"):
+                mndwi = np.where(valid & (denom > 1e-6), (g - s) / denom, np.nan).astype(np.float32)
+            return mndwi, valid
+
+        post_mndwi, post_valid = _read_s2_mndwi(item)
+        pre_mndwi, pre_valid = _read_s2_mndwi(pre_item, target_shape=post_mndwi.shape)
+        dem_arr = _on(_band(dem_item, ("data",), apply_reflectance=False), post_mndwi.shape)
         scene_id = item.id
+        baseline_scene_id = pre_item.id
         dem_scene_id = dem_item.id
     except Exception as exc:
+        msg = f"Flood bands could not be read: {exc}. No flood map was computed."
         return json.dumps({
-            "error": f"Flood bands could not be read: {exc}. No flood map was computed.",
+            "status": "not_computed",
+            "reason": msg,
+            "error": msg,
             "location": display_name,
         })
 
-    valid_pixel_fraction = round(float(np.mean(np.isfinite(green_arr) & np.isfinite(swir1_arr))), 3)
+    valid_pixel_fraction = round(float(np.mean(post_valid)), 3)
+    baseline_valid_pixel_fraction = round(float(np.mean(pre_valid)), 3)
 
-    # 1. Optical MNDWI water extraction: (Green - SWIR1) / (Green + SWIR1)
-    denom = green_arr + swir1_arr
-    denom = np.where(denom == 0, 1e-6, denom)
-    mndwi = (green_arr - swir1_arr) / denom
-    raw_water_mask = mndwi > 0.0
-
-    # 2. Copernicus DEM Horn slope calculation & terrain filtering
-    # Green was read at half of 10 m, and the DEM was resampled onto that grid.
+    # 3. Copernicus DEM Horn (1981) slope calculation & terrain filtering.
+    # Green was read at half of 10 m (20 m grid), and the DEM was resampled onto that grid.
     cellsize_m = 20.0
     slope_deg, _ = compute_slope_and_aspect(dem_arr, cellsize_m=cellsize_m)
-    steep_slopes = slope_deg > slope_threshold_deg
 
-    # Mountain radar/optical shadow false positives occur on steep slopes (> 5.0°)
-    shadow_false_positives = raw_water_mask & steep_slopes
-    clean_water_mask = raw_water_mask & (~steep_slopes)
+    # 4. Real pre-event permanent water baseline separation: flooded = post_water - baseline_water.
+    masks = _compute_flood_masks(
+        post_mndwi=post_mndwi,
+        post_valid=post_valid,
+        pre_mndwi=pre_mndwi,
+        pre_valid=pre_valid,
+        slope_deg=slope_deg,
+        slope_threshold_deg=slope_threshold_deg,
+    )
+    common_valid_fraction = round(float(np.mean(masks["common_valid"])), 3)
+    if not np.any(masks["common_valid"]):
+        msg = "Post-event and pre-event Sentinel-2 scenes share no cloud-free valid pixels over this box."
+        return json.dumps({
+            "status": "no_data",
+            "reason": msg,
+            "error": msg,
+            "location": display_name,
+            "scene_id": scene_id,
+            "baseline_scene_id": baseline_scene_id,
+        })
 
-    # 3. Permanent water vs inundated land separation
-    # Deep/permanent river channels exhibit higher MNDWI (>= 0.75)
-    permanent_water_mask = clean_water_mask & (mndwi >= 0.75)
-    if not np.any(permanent_water_mask):
-        permanent_water_mask = clean_water_mask & (mndwi > 0.4)
-
-    inundated_land_mask = clean_water_mask & (~permanent_water_mask)
+    inundated_land_mask = masks["inundated_land"]
+    permanent_water_mask = masks["permanent_water"]
+    baseline_water_mask = masks["baseline_water"]
+    shadow_false_positives = masks["shadow_false_positives"]
 
     pixel_area_ha = (cellsize_m * cellsize_m) / 10000.0
     inundated_land_area_ha = round(float(np.sum(inundated_land_mask) * pixel_area_ha), 2)
     inundated_land_area_km2 = round(float(inundated_land_area_ha / 100.0), 4)
     permanent_water_area_ha = round(float(np.sum(permanent_water_mask) * pixel_area_ha), 2)
+    baseline_water_area_ha = round(float(np.sum(baseline_water_mask) * pixel_area_ha), 2)
     slope_filtered_shadow_area_ha = round(float(np.sum(shadow_false_positives) * pixel_area_ha), 2)
 
-    # 4. Severity classification
+    # 5. Severity classification
     if inundated_land_area_ha >= 1000.0:
         severity_rating = "CATASTROPHIC"
     elif inundated_land_area_ha >= 250.0:
@@ -1108,7 +1315,7 @@ def detect_flood_inundation(
     else:
         severity_rating = "LOCALIZED"
 
-    # 5. Visual Artifacts
+    # 6. Visual Artifacts
     flood_vis_grid = np.where(inundated_land_mask, 1.5, np.where(permanent_water_mask, 3.0, np.nan)).astype(np.float32)
     flood_geojson = _mask_to_feature_collection(
         inundated_land_mask,
@@ -1116,7 +1323,7 @@ def detect_flood_inundation(
         properties={"severity": severity_rating, "flood_date": flood_date}
     )
 
-    clean_loc = location.lower().replace(" ", "_").replace(",", "").replace("/", "_")
+    clean_loc = str(location).lower().replace(" ", "_").replace(",", "").replace("/", "_").replace("[", "").replace("]", "")
     vis = export_visual_artifacts(
         array=flood_vis_grid,
         bbox=bbox,
@@ -1131,6 +1338,7 @@ def detect_flood_inundation(
             "inundated_land_area_ha": inundated_land_area_ha,
             "inundated_land_area_km2": inundated_land_area_km2,
             "permanent_water_area_ha": permanent_water_area_ha,
+            "baseline_water_area_ha": baseline_water_area_ha,
             "slope_filtered_shadow_area_ha": slope_filtered_shadow_area_ha,
             "severity_rating": severity_rating
         }
@@ -1138,6 +1346,7 @@ def detect_flood_inundation(
 
     result = {
         "workflow": "detect_flood_inundation",
+        "status": "computed",
         "location": {
             "query": location,
             "resolved_name": display_name,
@@ -1150,12 +1359,55 @@ def detect_flood_inundation(
         "days_after_event": (_scene_datetime(chosen).date() - dt.date()).days,
         "scene_aoi_coverage": round(_bbox_coverage(chosen.bbox, bbox), 3),
         "valid_pixel_fraction": valid_pixel_fraction,
+        "baseline_scene_id": baseline_scene_id,
+        "baseline_scene_datetime": pre_chosen.datetime,
+        "baseline_days_before_event": (dt.date() - _scene_datetime(pre_chosen).date()).days,
+        "baseline_window": pre_window,
+        "baseline_method": "pre_event_sentinel2_mndwi",
+        "baseline_valid_pixel_fraction": baseline_valid_pixel_fraction,
+        "common_valid_pixel_fraction": common_valid_fraction,
         "dem_scene_id": dem_scene_id,
-        "notice": "Water is MNDWI above 0 on the Sentinel-2 window, with steep DEM slopes removed. No cloud mask was applied, and this is not a confirmed flood extent.",
+        "provenance": {
+            "post_event": {
+                "source": "Element 84 Earth Search sentinel-2-l2a",
+                "scene_id": scene_id,
+                "datetime_utc": chosen.datetime,
+                "cloud_cover_percent": chosen.cloud_cover,
+                "aoi_coverage": round(_bbox_coverage(chosen.bbox, bbox), 3),
+                "valid_pixel_fraction": valid_pixel_fraction,
+            },
+            "pre_event_baseline": {
+                "source": "Element 84 Earth Search sentinel-2-l2a",
+                "scene_id": baseline_scene_id,
+                "datetime_utc": pre_chosen.datetime,
+                "cloud_cover_percent": pre_chosen.cloud_cover,
+                "aoi_coverage": round(_bbox_coverage(pre_chosen.bbox, bbox), 3),
+                "valid_pixel_fraction": baseline_valid_pixel_fraction,
+                "search_window": pre_window,
+            },
+            "dem_scene_id": dem_scene_id,
+            "processing": (
+                "Sentinel-2 L2A Green and SWIR1 reflectance (20 m window) masked with Sen2Cor SCL "
+                "classes {0,1,3,8,9,10}; MNDWI = (Green - SWIR1) / (Green + SWIR1) > 0; "
+                f"Copernicus DEM Horn (1981) slope <= {slope_threshold_deg} deg; "
+                "inundated_land = post_water - baseline_water"
+            ),
+            "citations": [
+                "Xu, H. (2006). Modification of normalised difference water index (NDWI) to enhance open water features in remotely sensed imagery. Int. J. Remote Sens., 27(14), 3025-3033. doi:10.1080/01431160600589179",
+                "Main-Knorn, M. et al. (2017). Sen2Cor for Sentinel-2. Proc. SPIE 10427, 1042704. doi:10.1117/12.2278218",
+                "Horn, B. K. P. (1981). Hill shading and the reflectance map. Proc. IEEE, 69(1), 14-47."
+            ],
+        },
+        "notice": (
+            "Water is Sen2Cor cloud-masked MNDWI > 0 on post-event and pre-event Sentinel-2 L2A scenes "
+            "with steep DEM slopes removed; flooded land is post_water minus pre-event baseline_water. "
+            "Optical flood extent misses water under cloud cover or dense canopy and is not a confirmed flood extent."
+        ),
         "slope_threshold_deg": slope_threshold_deg,
         "inundated_land_area_ha": inundated_land_area_ha,
         "inundated_land_area_km2": inundated_land_area_km2,
         "permanent_water_area_ha": permanent_water_area_ha,
+        "baseline_water_area_ha": baseline_water_area_ha,
         "slope_filtered_shadow_area_ha": slope_filtered_shadow_area_ha,
         "flood_severity_rating": severity_rating,
         "preview_path": vis["preview_path"],
