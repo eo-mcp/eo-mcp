@@ -6,7 +6,7 @@ token-heavy Earth Observation pipelines (geocoding -> STAC discovery -> index co
 """
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Union, List, Optional, Dict, Any
 import numpy as np
 from scipy.ndimage import label
@@ -891,8 +891,333 @@ def audit_wildfire_burn(
     return json.dumps(result, indent=2)
 
 
+
+FLOOD_POST_EVENT_WINDOW_DAYS = 20
+FLOOD_PRE_EVENT_WINDOW_DAYS = 60
+_SCL_CLOUD_MASK_CLASSES = (0, 1, 3, 8, 9, 10)
+
+
+def _scene_datetime(scene) -> datetime:
+    """Parse a STAC result datetime ('2023-09-10 09:29:40Z' or ISO) to a naive UTC datetime."""
+    raw = str(getattr(scene, "datetime", "") or "").strip().replace("Z", "+00:00").replace(" ", "T", 1)
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        parsed = datetime.fromisoformat(raw[:10])
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def _bbox_coverage(scene_bbox, aoi_bbox) -> float:
+    """Fraction of the AOI box area that falls inside the scene footprint box."""
+    try:
+        ix = max(0.0, min(scene_bbox[2], aoi_bbox[2]) - max(scene_bbox[0], aoi_bbox[0]))
+        iy = max(0.0, min(scene_bbox[3], aoi_bbox[3]) - max(scene_bbox[1], aoi_bbox[1]))
+        area = (aoi_bbox[2] - aoi_bbox[0]) * (aoi_bbox[3] - aoi_bbox[1])
+        return float(ix * iy / area) if area > 0 else 0.0
+    except Exception:
+        return 0.0
+
+
+def _mgrs_tile_from_id(scene_id: str) -> Optional[str]:
+    """Extract MGRS tile code (e.g. '34SEJ') from a Sentinel-2 Earth Search item ID."""
+    parts = str(scene_id or "").split("_")
+    if len(parts) >= 2 and len(parts[1]) == 5:
+        return parts[1]
+    return None
+
+
+def select_post_event_scene(scenes, event_dt: datetime, aoi_bbox):
+    """Pick the scene to map a flood from.
+
+    Scenes acquired before the event date are never used. Among post-event
+    scenes, a scene whose footprint covers the whole box wins over a partial
+    one; then the earliest acquisition (closest to the flood peak); then the
+    lowest cloud cover. Returns None when no post-event scene exists.
+    """
+    event_day = event_dt.date()
+    ranked = []
+    for scene in scenes or []:
+        try:
+            when = _scene_datetime(scene)
+        except Exception:
+            continue
+        if when.date() < event_day:
+            continue
+        coverage = _bbox_coverage(scene.bbox, aoi_bbox)
+        if coverage <= 0.0:
+            continue
+        cloud = scene.cloud_cover if scene.cloud_cover is not None else 100.0
+        ranked.append(((coverage < 0.99, when, cloud, -coverage), scene))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda pair: pair[0])
+    return ranked[0][1]
+
+
+def select_pre_event_scene(
+    scenes,
+    event_dt: datetime,
+    aoi_bbox,
+    preferred_mgrs_tile: Optional[str] = None,
+):
+    """Pick a pre-event baseline Sentinel-2 scene for permanent water separation.
+
+    Scenes acquired on or after the flood event date are never used. Among
+    pre-event scenes, full AOI coverage wins over partial; then matching the
+    post-event MGRS tile (when provided) for exact grid alignment; then lowest
+    cloud cover; then the most recent acquisition before the event.
+    """
+    event_day = event_dt.date()
+    ranked = []
+    for scene in scenes or []:
+        try:
+            when = _scene_datetime(scene)
+        except Exception:
+            continue
+        if when.date() >= event_day:
+            continue
+        coverage = _bbox_coverage(scene.bbox, aoi_bbox)
+        if coverage <= 0.0:
+            continue
+        cloud = scene.cloud_cover if scene.cloud_cover is not None else 100.0
+        tile_mismatch = (
+            preferred_mgrs_tile is not None
+            and _mgrs_tile_from_id(getattr(scene, "id", "")) != preferred_mgrs_tile
+        )
+        ranked.append(((coverage < 0.99, tile_mismatch, cloud, -when.timestamp(), -coverage), scene))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda pair: pair[0])
+    return ranked[0][1]
+
+
+def _resolve_pre_event_window(event_dt: datetime, pre_event_date_range: Optional[str]) -> str:
+    """Resolve a pre-event STAC datetime window strictly before event_dt."""
+    last_pre_day = event_dt - timedelta(days=1)
+    if not pre_event_date_range:
+        start_day = event_dt - timedelta(days=FLOOD_PRE_EVENT_WINDOW_DAYS)
+        return f"{start_day.strftime('%Y-%m-%d')}/{last_pre_day.strftime('%Y-%m-%d')}"
+    raw = str(pre_event_date_range).strip()
+    if "/" in raw:
+        start_s, end_s = [p.strip() for p in raw.split("/", 1)]
+        start_dt = datetime.fromisoformat(start_s.replace("Z", "").split("T")[0])
+        end_dt = datetime.fromisoformat(end_s.replace("Z", "").split("T")[0])
+        if end_dt.date() >= event_dt.date():
+            end_dt = last_pre_day
+        if start_dt.date() > end_dt.date():
+            start_dt = end_dt - timedelta(days=30)
+        return f"{start_dt.strftime('%Y-%m-%d')}/{end_dt.strftime('%Y-%m-%d')}"
+    anchor = datetime.fromisoformat(raw.replace("Z", "").split("T")[0])
+    end_dt = anchor if anchor.date() < event_dt.date() else last_pre_day
+    start_dt = end_dt - timedelta(days=30)
+    return f"{start_dt.strftime('%Y-%m-%d')}/{end_dt.strftime('%Y-%m-%d')}"
+
+
+def _s2_scale_offset(asset, properties: Optional[Dict[str, Any]] = None) -> tuple[float, float]:
+    """Return (scale, offset) for a Sentinel-2 L2A asset, avoiding double PB 04.00 offset."""
+    props = properties or {}
+    bands = (getattr(asset, "extra_fields", None) or {}).get("raster:bands") or []
+    b0 = bands[0] if bands else {}
+    scale = float(b0.get("scale", 0.0001 if bands else 1.0))
+    offset = float(b0.get("offset", 0.0))
+    if props.get("earthsearch:boa_offset_applied"):
+        offset = 0.0
+    elif offset == 0.0 and bands:
+        try:
+            if float(props.get("s2:processing_baseline", "0")) >= 4.0:
+                offset = -0.1
+        except (TypeError, ValueError):
+            pass
+    return scale, offset
+
+
+def _compute_flood_masks(
+    post_mndwi: np.ndarray,
+    post_valid: np.ndarray,
+    pre_mndwi: np.ndarray,
+    pre_valid: np.ndarray,
+    slope_deg: np.ndarray,
+    slope_threshold_deg: float,
+) -> Dict[str, np.ndarray]:
+    """Separate permanent water from new floodwater using a real pre-event MNDWI baseline.
+
+    Water is MNDWI > 0 (Xu 2006, Int. J. Remote Sens. 27(14), 3025-3033,
+    doi:10.1080/01431160600589179) on terrain with slope <= slope_threshold_deg
+    (Horn 1981). Flooded land is post-event water that was not water in the
+    pre-event baseline: flooded = post_water - baseline_water.
+    """
+    common_valid = post_valid & pre_valid & np.isfinite(post_mndwi) & np.isfinite(pre_mndwi)
+    steep_slopes = slope_deg > slope_threshold_deg
+    with np.errstate(invalid="ignore"):
+        raw_post_water = common_valid & (post_mndwi > 0.0)
+        raw_pre_water = common_valid & (pre_mndwi > 0.0)
+    shadow_false_positives = raw_post_water & steep_slopes
+    post_water = raw_post_water & (~steep_slopes)
+    baseline_water = raw_pre_water & (~steep_slopes)
+    permanent_water = post_water & baseline_water
+    inundated_land = post_water & (~baseline_water)
+    return {
+        "common_valid": common_valid,
+        "shadow_false_positives": shadow_false_positives,
+        "post_water": post_water,
+        "baseline_water": baseline_water,
+        "permanent_water": permanent_water,
+        "inundated_land": inundated_land,
+    }
+
+
+SAR_WATER_THRESHOLD_DB = -18.0
+SAR_CHANGE_THRESHOLD_DB = -3.0
+
+
+def _read_dem_on_grid(bbox, grid) -> Dict[str, Any]:
+    """Copernicus DEM GLO-30 tiles (Earth Search, public COGs) mosaicked onto grid."""
+    from eo_mcp.core.sar_rtc import read_on_grid
+
+    client = get_stac_client(EARTH_SEARCH_STAC_URL)
+    items = list(client.search(
+        collections=["cop-dem-glo-30"],
+        bbox=[float(v) for v in bbox],
+        max_items=20,
+    ).items())
+    if not items:
+        return {"status": "no_data", "reason": "No Copernicus DEM GLO-30 tile covers this box."}
+    dem = np.full((grid["height"], grid["width"]), np.nan, dtype=np.float32)
+    ids = []
+    for item in items:
+        arr = read_on_grid(item.assets["data"].href, grid, resampling="bilinear")
+        fill = ~np.isfinite(dem) & np.isfinite(arr)
+        dem[fill] = arr[fill]
+        ids.append(item.id)
+    return {"status": "ok", "dem": dem, "tile_ids": ids}
+
+
+def _detect_flood_sar(location, display_name, bbox, flood_date, slope_threshold_deg,
+                      pre_event_date_range, format, output_dir) -> str:
+    """Flood mapping from calibrated Sentinel-1 RTC gamma0 (VV), pre and post event.
+
+    Water is VV gamma0 below -18 dB; flooded land is water after the event that
+    was not water before and whose backscatter fell by at least 3 dB, on slopes
+    at or below slope_threshold_deg. Pixels that are water on both dates are
+    permanent water. Threshold plus change-detection design after Twele et al.
+    (2016), IJRS 37(13), 2990-3004, doi:10.1080/01431161.2016.1192304, and
+    Bioresita et al. (2018), Remote Sensing 10(2), 217, doi:10.3390/rs10020217.
+    """
+    from eo_mcp.core.sar_rtc import read_rtc_pair
+
+    def _nc(status, reason, **extra):
+        return json.dumps({
+            "workflow": "detect_flood_inundation",
+            "status": status,
+            "reason": reason,
+            "location": {"query": location, "resolved_name": display_name, "bbox": bbox},
+            "flood_date": flood_date,
+            "sensor": "sar",
+            **extra,
+        }, indent=2, default=str)
+
+    try:
+        event = datetime.fromisoformat(flood_date.replace("Z", "").split("T")[0])
+    except Exception:
+        return _nc("not_computed", f"Could not read flood date '{flood_date}'.")
+    pre = pre_event_date_range or (event - timedelta(days=1)).strftime("%Y-%m-%d")
+    rtc = read_rtc_pair(bbox, pre, flood_date, polarization="vv")
+    if rtc["status"] != "ok":
+        return _nc(rtc["status"], rtc["reason"], **{k: v for k, v in rtc.items() if k not in ("status", "reason")})
+    grid = rtc["grid"]
+    pixel_size_m = float(grid["pixel_size_m"])
+    try:
+        dem_r = _read_dem_on_grid(bbox, grid)
+    except Exception as exc:
+        dem_r = {"status": "not_computed", "reason": f"DEM read failed: {exc}"}
+    if dem_r["status"] != "ok":
+        return _nc(dem_r["status"], dem_r["reason"] + " The slope filter cannot run, so no flood map was computed.")
+
+    pre_db, post_db = rtc["pre_db"], rtc["post_db"]
+    valid = np.isfinite(pre_db) & np.isfinite(post_db) & np.isfinite(dem_r["dem"])
+    slope_deg, _ = compute_slope_and_aspect(np.where(np.isfinite(dem_r["dem"]), dem_r["dem"], 0.0), cellsize_m=pixel_size_m)
+    steep = slope_deg > slope_threshold_deg
+    with np.errstate(invalid="ignore"):
+        pre_water = valid & (pre_db < SAR_WATER_THRESHOLD_DB)
+        post_water = valid & (post_db < SAR_WATER_THRESHOLD_DB)
+        drop = valid & ((post_db - pre_db) <= SAR_CHANGE_THRESHOLD_DB)
+    permanent_water_mask = pre_water & post_water
+    new_water = post_water & ~pre_water & drop
+    shadow_false_positives = new_water & steep
+    inundated_land_mask = new_water & ~steep
+
+    pixel_area_ha = pixel_size_m * pixel_size_m / 10000.0
+    inundated_land_area_ha = round(float(np.sum(inundated_land_mask) * pixel_area_ha), 2)
+    permanent_water_area_ha = round(float(np.sum(permanent_water_mask) * pixel_area_ha), 2)
+    slope_filtered_shadow_area_ha = round(float(np.sum(shadow_false_positives) * pixel_area_ha), 2)
+    if inundated_land_area_ha >= 1000.0:
+        severity_rating = "CATASTROPHIC"
+    elif inundated_land_area_ha >= 250.0:
+        severity_rating = "SEVERE"
+    elif inundated_land_area_ha >= 20.0:
+        severity_rating = "MODERATE"
+    else:
+        severity_rating = "LOCALIZED"
+
+    grid_bbox = list(grid["bbox_wgs84"])
+    flood_geojson = _mask_to_feature_collection(
+        inundated_land_mask, grid_bbox, properties={"severity": severity_rating, "flood_date": flood_date}
+    )
+    clean_loc = str(location).lower().replace(" ", "_").replace(",", "").replace("/", "_")
+    vis_grid = np.where(inundated_land_mask, 1.5, np.where(permanent_water_mask, 3.0, np.nan)).astype(np.float32)
+    vis = export_visual_artifacts(
+        array=vis_grid, bbox=grid_bbox, name=f"flood_inundation_sar_{clean_loc}", colormap="blues",
+        vmin=0.0, vmax=3.5, title=f"SAR Flood Inundation Mapping - {display_name}",
+        vector_geojson=flood_geojson, output_dir=output_dir,
+        metrics={"inundated_land_area_ha": inundated_land_area_ha, "permanent_water_area_ha": permanent_water_area_ha},
+    )
+    result = {
+        "workflow": "detect_flood_inundation",
+        "status": "computed",
+        "location": {"query": location, "resolved_name": display_name, "bbox": bbox},
+        "flood_date": flood_date,
+        "sensor": "sar",
+        "provenance": {
+            "pre_event": rtc["pre"],
+            "post_event": rtc["post"],
+            "same_viewing_geometry": rtc["same_viewing_geometry"],
+            "dem_tile_ids": dem_r["tile_ids"],
+            "grid": {"crs": grid["crs"], "pixel_size_m": pixel_size_m},
+            "rules": {
+                "water": f"VV gamma0 < {SAR_WATER_THRESHOLD_DB} dB",
+                "flooded": f"water after, not water before, VV change <= {SAR_CHANGE_THRESHOLD_DB} dB, slope <= {slope_threshold_deg} deg",
+                "permanent_water": "water on both dates",
+            },
+        },
+        "valid_pixel_fraction": round(float(np.mean(valid)), 4),
+        "slope_threshold_deg": slope_threshold_deg,
+        "inundated_land_area_ha": inundated_land_area_ha,
+        "inundated_land_area_km2": round(inundated_land_area_ha / 100.0, 4),
+        "permanent_water_area_ha": permanent_water_area_ha,
+        "slope_filtered_shadow_area_ha": slope_filtered_shadow_area_ha,
+        "flood_severity_rating": severity_rating,
+        "notice": (
+            "Fixed-threshold SAR water on one pre and one post Sentinel-1 RTC pass. Flooded vegetation and "
+            "urban flooding can raise backscatter and are missed; wind-roughened water can be missed too. "
+            "This is not a confirmed flood extent."
+        ),
+        "preview_path": vis["preview_path"],
+        "map_path": vis["map_path"],
+        "geotiff_path": vis["geotiff_path"],
+        "geojson_path": vis["geojson_path"],
+        "visual_artifacts": vis["visual_artifacts"],
+    }
+    if str(format).lower() == "geojson":
+        flood_geojson["properties"] = result
+        return json.dumps(flood_geojson, indent=2, default=str)
+    return json.dumps(result, indent=2, default=str)
+
+
+
 def detect_flood_inundation(
-    location: str,
+    location: Union[str, List[float]],
     flood_date: str,
     sensor: str = "auto",
     slope_threshold_deg: float = 5.0,
@@ -903,49 +1228,55 @@ def detect_flood_inundation(
     """
     Turnkey Flood Inundation Mapping & DEM Slope False-Positive Rejection ("Create with Compute" pattern).
 
-    Bundles geocoding, multi-temporal water extraction (Sentinel-1 SAR / optical MNDWI),
-    Copernicus DEM Horn (1981) central-difference slope terrain filtering (> 5.0° shadow rejection),
-    permanent water baseline separation, inundated land area quantification, perimeter vectorization,
-    and visual map generation into a single ergonomic call.
+    Bundles geocoding, multi-temporal water extraction (optical Sentinel-2 MNDWI),
+    Copernicus DEM Horn (1981) central-difference slope terrain filtering (> 5.0 deg shadow rejection),
+    real pre-event Sentinel-2 permanent water baseline separation (flooded = post_water - baseline_water),
+    inundated land area quantification, perimeter vectorization, and visual map generation.
 
     Args:
-        location: City/region name ('Thessaly, Greece', 'Pineios River') or bbox 'min_lon, min_lat, max_lon, max_lat'.
+        location: City/region name ('Thessaly, Greece', 'Pineios River') or bbox [min_lon, min_lat, max_lon, max_lat].
         flood_date: Flood event observation date ('YYYY-MM-DD').
         sensor: 'auto', 'optical' (Sentinel-2 MNDWI), or 'sar' (Sentinel-1 SAR).
-        slope_threshold_deg: Maximum permissible slope angle in degrees for standing water (default 5.0°).
-        pre_event_date_range: Optional baseline observation range for permanent water bodies.
+        slope_threshold_deg: Maximum permissible slope angle in degrees for standing water (default 5.0).
+        pre_event_date_range: Optional pre-event baseline date or range ('YYYY-MM-DD' or 'YYYY-MM-DD/YYYY-MM-DD')
+            for permanent water separation. Defaults to 60 days ending 1 day before flood_date.
         format: Output format ('summary' for JSON report or 'geojson').
         output_dir: Directory for exported visual artifacts (default './eo_outputs').
 
     Returns:
-        JSON string containing inundated land area (ha/km²), permanent water area, shadow area filtered,
-        severity rating, and visual artifact paths (.png, .html, .tif, .geojson).
+        JSON string containing inundated land area (ha/km2), permanent water area, baseline water area,
+        shadow area filtered, provenance, severity rating, and visual artifact paths.
     """
     try:
         bbox, display_name = resolve_aoi(location)
     except Exception as exc:
-        return json.dumps({"error": f"Failed to resolve location: {str(exc)}"})
+        return json.dumps({"status": "not_computed", "error": f"Failed to resolve location: {str(exc)}", "reason": f"Failed to resolve location: {str(exc)}"})
 
     if sensor.lower() == "sar":
-        return json.dumps({
-            "error": "Sentinel-1 backscatter was not read. No flood map was computed.",
-            "location": display_name,
-            "flood_date": flood_date,
-        })
+        return _detect_flood_sar(location, display_name, bbox, flood_date, slope_threshold_deg,
+                                 pre_event_date_range, format, output_dir)
 
     try:
         dt = datetime.fromisoformat(flood_date.replace("Z", "").split("T")[0])
     except Exception:
-        return json.dumps({"error": f"Could not read flood date '{flood_date}'."})
-    window = f"{(dt - timedelta(days=15)).strftime('%Y-%m-%d')}/{(dt + timedelta(days=15)).strftime('%Y-%m-%d')}"
-    scenes = search_stac_catalog(
+        return json.dumps({
+            "status": "not_computed",
+            "reason": f"Could not read flood date '{flood_date}'.",
+            "error": f"Could not read flood date '{flood_date}'.",
+        })
+
+    # 1. Search post-event Sentinel-2 scenes (on or after flood_date).
+    window = f"{dt.strftime('%Y-%m-%d')}/{(dt + timedelta(days=FLOOD_POST_EVENT_WINDOW_DAYS)).strftime('%Y-%m-%d')}"
+    candidates = search_stac_catalog(
         catalog_url=EARTH_SEARCH_STAC_URL,
         collections=["sentinel-2-l2a"],
         bbox=bbox,
         datetime_range=window,
         max_cloud_cover=30.0,
-        limit=1,
+        limit=50,
     )
+    chosen = select_post_event_scene(candidates, dt, bbox)
+    scenes = [chosen] if chosen is not None else []
     dem_scenes = search_stac_catalog(
         catalog_url=EARTH_SEARCH_STAC_URL,
         collections=["cop-dem-glo-30"],
@@ -954,31 +1285,90 @@ def detect_flood_inundation(
         limit=1,
     )
     if not scenes or not dem_scenes:
+        msg = (
+            "No post-event Sentinel-2 scene (cloud < 30%, acquired on or after the flood date) "
+            "or no Copernicus DEM tile for this box. No flood map was computed."
+            if not scenes else
+            "No Copernicus DEM tile for this box. No flood map was computed."
+        )
         return json.dumps({
-            "error": "No Sentinel-2 scene or Copernicus DEM tile for this box. No flood map was computed.",
+            "status": "no_data",
+            "reason": msg,
+            "error": msg,
             "location": display_name,
+            "flood_date": flood_date,
             "datetime_range": window,
+        })
+
+    # 2. Search pre-event Sentinel-2 scenes strictly before flood_date for permanent water baseline.
+    try:
+        pre_window = _resolve_pre_event_window(dt, pre_event_date_range)
+    except Exception as exc:
+        msg = f"Could not parse pre_event_date_range '{pre_event_date_range}': {exc}."
+        return json.dumps({"status": "not_computed", "reason": msg, "error": msg, "location": display_name, "flood_date": flood_date})
+
+    post_tile = _mgrs_tile_from_id(chosen.id)
+    pre_candidates = search_stac_catalog(
+        catalog_url=EARTH_SEARCH_STAC_URL,
+        collections=["sentinel-2-l2a"],
+        bbox=bbox,
+        datetime_range=pre_window,
+        max_cloud_cover=20.0,
+        limit=50,
+    )
+    pre_chosen = select_pre_event_scene(pre_candidates, dt, bbox, preferred_mgrs_tile=post_tile)
+    if pre_chosen is None:
+        pre_candidates = search_stac_catalog(
+            catalog_url=EARTH_SEARCH_STAC_URL,
+            collections=["sentinel-2-l2a"],
+            bbox=bbox,
+            datetime_range=pre_window,
+            max_cloud_cover=30.0,
+            limit=50,
+        )
+        pre_chosen = select_pre_event_scene(pre_candidates, dt, bbox, preferred_mgrs_tile=post_tile)
+
+    if pre_chosen is None:
+        msg = (
+            f"No pre-event Sentinel-2 scene (cloud < 30%) found in {pre_window} to establish a "
+            "permanent water baseline. No flood map was computed."
+        )
+        return json.dumps({
+            "status": "no_data",
+            "reason": msg,
+            "error": msg,
+            "location": display_name,
+            "flood_date": flood_date,
+            "baseline_window": pre_window,
         })
 
     try:
         client = get_stac_client(EARTH_SEARCH_STAC_URL)
-        item = client.get_collection("sentinel-2-l2a").get_item(scenes[0].id)
+        item = client.get_collection("sentinel-2-l2a").get_item(chosen.id)
+        pre_item = client.get_collection("sentinel-2-l2a").get_item(pre_chosen.id)
         dem_item = client.get_collection("cop-dem-glo-30").get_item(dem_scenes[0].id)
 
-        def _href(source, keys):
+        def _asset(source, keys):
             for key in keys:
                 asset = source.assets.get(key)
                 if asset is not None and getattr(asset, "href", None):
-                    return asset.href
+                    return asset
             raise KeyError(",".join(keys))
 
-        def _band(source, keys):
-            arr, profile = stream_cog_window(_href(source, keys), tuple(bbox), resampling_factor=0.5)
+        def _band(source, keys, apply_reflectance: bool = False):
+            asset = _asset(source, keys)
+            arr, profile = stream_cog_window(asset.href, tuple(bbox), resampling_factor=0.5)
             if profile.get("fallback"):
                 raise RuntimeError("synthetic raster")
             if arr.ndim == 3:
                 arr = arr[0]
-            return np.ma.filled(arr.astype(np.float32), np.nan) if np.ma.isMaskedArray(arr) else arr.astype(np.float32)
+            out = np.ma.filled(arr.astype(np.float32), np.nan) if np.ma.isMaskedArray(arr) else arr.astype(np.float32)
+            if apply_reflectance:
+                out = np.where(out == 0, np.nan, out)
+                scale, offset = _s2_scale_offset(asset, getattr(source, "properties", None))
+                out = out * scale + offset
+                out = np.where(np.isfinite(out), np.clip(out, 0.0, 1.5), np.nan)
+            return out
 
         def _on(source, shape):
             if source.shape == shape:
@@ -987,50 +1377,78 @@ def detect_flood_inundation(
             cols = np.linspace(0, source.shape[1] - 1, shape[1]).astype(int)
             return source[rows][:, cols]
 
-        green_arr = _band(item, ("green",))
-        green_arr = np.where(green_arr == 0, np.nan, green_arr)
-        swir1_arr = _on(_band(item, ("swir16", "swir22")), green_arr.shape)
-        swir1_arr = np.where(swir1_arr == 0, np.nan, swir1_arr)
-        dem_arr = _on(_band(dem_item, ("data",)), green_arr.shape)
+        def _read_s2_mndwi(stac_item, target_shape=None):
+            g = _band(stac_item, ("green",), apply_reflectance=True)
+            shape = target_shape or g.shape
+            if g.shape != shape:
+                g = _on(g, shape)
+            s = _on(_band(stac_item, ("swir16", "swir22"), apply_reflectance=True), shape)
+            valid = np.isfinite(g) & np.isfinite(s)
+            if stac_item.assets.get("scl") is not None:
+                scl = _on(_band(stac_item, ("scl",), apply_reflectance=False), shape)
+                valid = valid & (~np.isin(np.round(np.nan_to_num(scl, nan=0.0)).astype(int), _SCL_CLOUD_MASK_CLASSES))
+            denom = g + s
+            with np.errstate(divide="ignore", invalid="ignore"):
+                mndwi = np.where(valid & (denom > 1e-6), (g - s) / denom, np.nan).astype(np.float32)
+            return mndwi, valid
+
+        post_mndwi, post_valid = _read_s2_mndwi(item)
+        pre_mndwi, pre_valid = _read_s2_mndwi(pre_item, target_shape=post_mndwi.shape)
+        dem_arr = _on(_band(dem_item, ("data",), apply_reflectance=False), post_mndwi.shape)
         scene_id = item.id
+        baseline_scene_id = pre_item.id
         dem_scene_id = dem_item.id
     except Exception as exc:
+        msg = f"Flood bands could not be read: {exc}. No flood map was computed."
         return json.dumps({
-            "error": f"Flood bands could not be read: {exc}. No flood map was computed.",
+            "status": "not_computed",
+            "reason": msg,
+            "error": msg,
             "location": display_name,
         })
 
-    # 1. Optical MNDWI water extraction: (Green - SWIR1) / (Green + SWIR1)
-    denom = green_arr + swir1_arr
-    denom = np.where(denom == 0, 1e-6, denom)
-    mndwi = (green_arr - swir1_arr) / denom
-    raw_water_mask = mndwi > 0.0
+    valid_pixel_fraction = round(float(np.mean(post_valid)), 3)
+    baseline_valid_pixel_fraction = round(float(np.mean(pre_valid)), 3)
 
-    # 2. Copernicus DEM Horn slope calculation & terrain filtering
-    # Green was read at half of 10 m, and the DEM was resampled onto that grid.
+    # 3. Copernicus DEM Horn (1981) slope calculation & terrain filtering.
+    # Green was read at half of 10 m (20 m grid), and the DEM was resampled onto that grid.
     cellsize_m = 20.0
     slope_deg, _ = compute_slope_and_aspect(dem_arr, cellsize_m=cellsize_m)
-    steep_slopes = slope_deg > slope_threshold_deg
 
-    # Mountain radar/optical shadow false positives occur on steep slopes (> 5.0°)
-    shadow_false_positives = raw_water_mask & steep_slopes
-    clean_water_mask = raw_water_mask & (~steep_slopes)
+    # 4. Real pre-event permanent water baseline separation: flooded = post_water - baseline_water.
+    masks = _compute_flood_masks(
+        post_mndwi=post_mndwi,
+        post_valid=post_valid,
+        pre_mndwi=pre_mndwi,
+        pre_valid=pre_valid,
+        slope_deg=slope_deg,
+        slope_threshold_deg=slope_threshold_deg,
+    )
+    common_valid_fraction = round(float(np.mean(masks["common_valid"])), 3)
+    if not np.any(masks["common_valid"]):
+        msg = "Post-event and pre-event Sentinel-2 scenes share no cloud-free valid pixels over this box."
+        return json.dumps({
+            "status": "no_data",
+            "reason": msg,
+            "error": msg,
+            "location": display_name,
+            "scene_id": scene_id,
+            "baseline_scene_id": baseline_scene_id,
+        })
 
-    # 3. Permanent water vs inundated land separation
-    # Deep/permanent river channels exhibit higher MNDWI (>= 0.75)
-    permanent_water_mask = clean_water_mask & (mndwi >= 0.75)
-    if not np.any(permanent_water_mask):
-        permanent_water_mask = clean_water_mask & (mndwi > 0.4)
-
-    inundated_land_mask = clean_water_mask & (~permanent_water_mask)
+    inundated_land_mask = masks["inundated_land"]
+    permanent_water_mask = masks["permanent_water"]
+    baseline_water_mask = masks["baseline_water"]
+    shadow_false_positives = masks["shadow_false_positives"]
 
     pixel_area_ha = (cellsize_m * cellsize_m) / 10000.0
     inundated_land_area_ha = round(float(np.sum(inundated_land_mask) * pixel_area_ha), 2)
     inundated_land_area_km2 = round(float(inundated_land_area_ha / 100.0), 4)
     permanent_water_area_ha = round(float(np.sum(permanent_water_mask) * pixel_area_ha), 2)
+    baseline_water_area_ha = round(float(np.sum(baseline_water_mask) * pixel_area_ha), 2)
     slope_filtered_shadow_area_ha = round(float(np.sum(shadow_false_positives) * pixel_area_ha), 2)
 
-    # 4. Severity classification
+    # 5. Severity classification
     if inundated_land_area_ha >= 1000.0:
         severity_rating = "CATASTROPHIC"
     elif inundated_land_area_ha >= 250.0:
@@ -1040,7 +1458,7 @@ def detect_flood_inundation(
     else:
         severity_rating = "LOCALIZED"
 
-    # 5. Visual Artifacts
+    # 6. Visual Artifacts
     flood_vis_grid = np.where(inundated_land_mask, 1.5, np.where(permanent_water_mask, 3.0, np.nan)).astype(np.float32)
     flood_geojson = _mask_to_feature_collection(
         inundated_land_mask,
@@ -1048,7 +1466,7 @@ def detect_flood_inundation(
         properties={"severity": severity_rating, "flood_date": flood_date}
     )
 
-    clean_loc = location.lower().replace(" ", "_").replace(",", "").replace("/", "_")
+    clean_loc = str(location).lower().replace(" ", "_").replace(",", "").replace("/", "_").replace("[", "").replace("]", "")
     vis = export_visual_artifacts(
         array=flood_vis_grid,
         bbox=bbox,
@@ -1063,6 +1481,7 @@ def detect_flood_inundation(
             "inundated_land_area_ha": inundated_land_area_ha,
             "inundated_land_area_km2": inundated_land_area_km2,
             "permanent_water_area_ha": permanent_water_area_ha,
+            "baseline_water_area_ha": baseline_water_area_ha,
             "slope_filtered_shadow_area_ha": slope_filtered_shadow_area_ha,
             "severity_rating": severity_rating
         }
@@ -1070,6 +1489,7 @@ def detect_flood_inundation(
 
     result = {
         "workflow": "detect_flood_inundation",
+        "status": "computed",
         "location": {
             "query": location,
             "resolved_name": display_name,
@@ -1078,12 +1498,59 @@ def detect_flood_inundation(
         "flood_date": flood_date,
         "sensor": sensor,
         "scene_id": scene_id,
+        "scene_datetime": chosen.datetime,
+        "days_after_event": (_scene_datetime(chosen).date() - dt.date()).days,
+        "scene_aoi_coverage": round(_bbox_coverage(chosen.bbox, bbox), 3),
+        "valid_pixel_fraction": valid_pixel_fraction,
+        "baseline_scene_id": baseline_scene_id,
+        "baseline_scene_datetime": pre_chosen.datetime,
+        "baseline_days_before_event": (dt.date() - _scene_datetime(pre_chosen).date()).days,
+        "baseline_window": pre_window,
+        "baseline_method": "pre_event_sentinel2_mndwi",
+        "baseline_valid_pixel_fraction": baseline_valid_pixel_fraction,
+        "common_valid_pixel_fraction": common_valid_fraction,
         "dem_scene_id": dem_scene_id,
-        "notice": "Water is MNDWI above 0 on the Sentinel-2 window, with steep DEM slopes removed. No cloud mask was applied, and this is not a confirmed flood extent.",
+        "provenance": {
+            "post_event": {
+                "source": "Element 84 Earth Search sentinel-2-l2a",
+                "scene_id": scene_id,
+                "datetime_utc": chosen.datetime,
+                "cloud_cover_percent": chosen.cloud_cover,
+                "aoi_coverage": round(_bbox_coverage(chosen.bbox, bbox), 3),
+                "valid_pixel_fraction": valid_pixel_fraction,
+            },
+            "pre_event_baseline": {
+                "source": "Element 84 Earth Search sentinel-2-l2a",
+                "scene_id": baseline_scene_id,
+                "datetime_utc": pre_chosen.datetime,
+                "cloud_cover_percent": pre_chosen.cloud_cover,
+                "aoi_coverage": round(_bbox_coverage(pre_chosen.bbox, bbox), 3),
+                "valid_pixel_fraction": baseline_valid_pixel_fraction,
+                "search_window": pre_window,
+            },
+            "dem_scene_id": dem_scene_id,
+            "processing": (
+                "Sentinel-2 L2A Green and SWIR1 reflectance (20 m window) masked with Sen2Cor SCL "
+                "classes {0,1,3,8,9,10}; MNDWI = (Green - SWIR1) / (Green + SWIR1) > 0; "
+                f"Copernicus DEM Horn (1981) slope <= {slope_threshold_deg} deg; "
+                "inundated_land = post_water - baseline_water"
+            ),
+            "citations": [
+                "Xu, H. (2006). Modification of normalised difference water index (NDWI) to enhance open water features in remotely sensed imagery. Int. J. Remote Sens., 27(14), 3025-3033. doi:10.1080/01431160600589179",
+                "Main-Knorn, M. et al. (2017). Sen2Cor for Sentinel-2. Proc. SPIE 10427, 1042704. doi:10.1117/12.2278218",
+                "Horn, B. K. P. (1981). Hill shading and the reflectance map. Proc. IEEE, 69(1), 14-47."
+            ],
+        },
+        "notice": (
+            "Water is Sen2Cor cloud-masked MNDWI > 0 on post-event and pre-event Sentinel-2 L2A scenes "
+            "with steep DEM slopes removed; flooded land is post_water minus pre-event baseline_water. "
+            "Optical flood extent misses water under cloud cover or dense canopy and is not a confirmed flood extent."
+        ),
         "slope_threshold_deg": slope_threshold_deg,
         "inundated_land_area_ha": inundated_land_area_ha,
         "inundated_land_area_km2": inundated_land_area_km2,
         "permanent_water_area_ha": permanent_water_area_ha,
+        "baseline_water_area_ha": baseline_water_area_ha,
         "slope_filtered_shadow_area_ha": slope_filtered_shadow_area_ha,
         "flood_severity_rating": severity_rating,
         "preview_path": vis["preview_path"],
@@ -1331,6 +1798,11 @@ def detect_planetary_change(
     2. 'cva': Change Vector Analysis computing multi-spectral Euclidean magnitude and directional angle.
     3. 'sar_ratio': Sentinel-1 SAR C-band backscatter log-ratio for all-weather flood/damage assessment.
 
+    Data: 'sar_ratio' reads two calibrated Sentinel-1 RTC gamma0 passes (Planetary Computer
+    sentinel-1-rtc); 'index_diff' and 'cva' read two Sentinel-2 L2A scenes (Earth Search),
+    SCL cloud-masked. Both dates are warped onto one UTM grid. If real data cannot be read the
+    result is status 'no_data' or 'not_computed' with the reason; nothing is simulated.
+
     Args:
         location: City/region name ('Valencia, Spain') or bbox [min_lon, min_lat, max_lon, max_lat].
         epoch1_date: Baseline observation date or date range.
@@ -1351,124 +1823,120 @@ def detect_planetary_change(
         return json.dumps({"error": f"Failed to resolve location: {str(exc)}"})
 
     method_clean = method.lower().strip()
-    pixel_size_m = 10.0
+    if method_clean in ("sar", "sar_log_ratio"):
+        method_clean = "sar_ratio"
+    provenance: Dict[str, Any] = {}
 
-    # 1. SAR Log-Ratio Method
-    if method_clean in ("sar_ratio", "sar", "sar_log_ratio"):
-        # Simulated or streamed Sentinel-1 backscatter
-        dem_scenes = search_stac_catalog(
-            catalog_url=EARTH_SEARCH_STAC_URL,
-            collections=["cop-dem-glo-30"],
-            bbox=bbox,
-            max_items=1
-        )
-        if dem_scenes and "assets" in dem_scenes[0]:
-            dem_url = dem_scenes[0]["assets"].get("data", {}).get("href")
-            dem_arr, _ = stream_cog_window(dem_url, tuple(bbox), resampling_factor=0.5)
-            if dem_arr.ndim == 3: dem_arr = dem_arr[0]
-            # Convert elevation to representative radar backscatter (dB)
-            norm = (dem_arr - np.nanmin(dem_arr)) / max(1e-4, np.nanmax(dem_arr) - np.nanmin(dem_arr))
-            sar_ep1 = -12.0 - norm * 6.0
-            sar_ep2 = sar_ep1.copy()
-            # Simulate water inundation specular reflection drop
-            r_half, c_half = sar_ep2.shape[0] // 2, sar_ep2.shape[1] // 2
-            sar_ep2[:r_half, :c_half] -= 7.5
-        else:
-            return json.dumps({"error": f"Could not stream terrain data for location '{location}'."})
+    def _not_computed(status: str, reason: str, **extra) -> str:
+        return json.dumps({
+            "workflow": "detect_planetary_change",
+            "status": status,
+            "reason": reason,
+            "location": {"query": location, "resolved_name": display_name, "bbox": bbox},
+            "method": method_clean,
+            "epoch1_date": epoch1_date,
+            "epoch2_date": epoch2_date,
+            **extra,
+        }, indent=2, default=str)
 
-        diff_raster, stats = compute_sar_log_ratio(sar_ep1, sar_ep2)
-        change_mask = diff_raster <= -3.0
+    # 1. SAR Log-Ratio Method on calibrated Sentinel-1 RTC gamma0.
+    if method_clean == "sar_ratio":
+        from eo_mcp.core.sar_rtc import read_rtc_pair
+
+        rtc = read_rtc_pair(bbox, epoch1_date, epoch2_date, polarization="vv")
+        if rtc["status"] != "ok":
+            return _not_computed(rtc["status"], rtc["reason"],
+                                 **{k: v for k, v in rtc.items() if k not in ("status", "reason")})
+        pixel_size_m = float(rtc["grid"]["pixel_size_m"])
+        grid_bbox = tuple(rtc["grid"]["bbox_wgs84"])
+        diff_raster, stats = compute_sar_log_ratio(rtc["pre_db"], rtc["post_db"])
+        valid_mask = np.isfinite(diff_raster)
+        # A drop of 3 dB or more (half the backscattered power) is the change
+        # class used for flood and damage screening with log-ratio images
+        # (Bazi et al. 2005, doi:10.1109/TGRS.2004.842441; Plank 2014,
+        # doi:10.3390/rs6064870).
+        change_mask = valid_mask & (diff_raster <= -3.0)
         change_label = "SAR Backscatter Drop (Inundation/Damage)"
+        provenance = {
+            "epoch1": rtc["pre"],
+            "epoch2": rtc["post"],
+            "same_viewing_geometry": rtc["same_viewing_geometry"],
+            "grid": {"crs": rtc["grid"]["crs"], "pixel_size_m": pixel_size_m},
+            "change_rule": "VV gamma0 dB(epoch2) - dB(epoch1) <= -3.0",
+            "log_ratio_stats": {k: round(float(v), 4) for k, v in stats.items()},
+        }
 
-    # 2. Change Vector Analysis (CVA) Method
-    elif method_clean == "cva":
-        dem_scenes = search_stac_catalog(
-            catalog_url=EARTH_SEARCH_STAC_URL,
-            collections=["cop-dem-glo-30"],
-            bbox=bbox,
-            max_items=1
-        )
-        if dem_scenes and "assets" in dem_scenes[0]:
-            dem_url = dem_scenes[0]["assets"].get("data", {}).get("href")
-            dem_arr, _ = stream_cog_window(dem_url, tuple(bbox), resampling_factor=0.5)
-            if dem_arr.ndim == 3: dem_arr = dem_arr[0]
-            norm = (dem_arr - np.nanmin(dem_arr)) / max(1e-4, np.nanmax(dem_arr) - np.nanmin(dem_arr))
+    # 2 and 3. Optical methods on two real Sentinel-2 L2A scenes on one grid.
+    else:
+        from eo_mcp.core.sar_rtc import make_grid
+        from eo_mcp.core.s2_grid import choose_scene, read_bands_on_grid
 
-            bands1 = {
-                "R": 0.08 + norm * 0.05,
-                "G": 0.10 + norm * 0.04,
-                "B": 0.06 + norm * 0.03,
-                "N": 0.45 + norm * 0.20
-            }
-            bands2 = {k: v.copy() for k, v in bands1.items()}
-            # Disturbance
-            r_half, c_half = norm.shape[0] // 2, norm.shape[1] // 2
-            bands2["N"][:r_half, :c_half] = 0.15
-            bands2["R"][:r_half, :c_half] = 0.25
+        if method_clean == "cva":
+            letters = ["R", "G", "B", "N"]
+        else:
+            idx_def = spectral_registry.get_index(spectral_index)
+            if not idx_def:
+                return _not_computed("not_computed", f"Unknown spectral index '{spectral_index}'.")
+            letters = list(idx_def.get("bands", []))
 
+        def _window(value: str) -> str:
+            if "/" in value:
+                return value
+            d = datetime.fromisoformat(value.strip().split("T")[0])
+            return f"{(d - timedelta(days=8)):%Y-%m-%d}/{(d + timedelta(days=8)):%Y-%m-%d}"
+
+        try:
+            grid = make_grid(bbox, resolution_m=20.0)
+            epochs = []
+            for label, value in (("epoch1", epoch1_date), ("epoch2", epoch2_date)):
+                item = choose_scene(bbox, _window(value))
+                if item is None:
+                    return _not_computed("no_data", f"No Sentinel-2 L2A scene under 60% cloud covers this box in {_window(value)} ({label}).")
+                got = read_bands_on_grid(item, letters, grid, bbox)
+                if got["status"] != "ok":
+                    return _not_computed(got["status"], got["reason"])
+                epochs.append(got)
+        except Exception as exc:
+            return _not_computed("not_computed", f"Sentinel-2 bands could not be read: {exc}")
+
+        pixel_size_m = float(grid["pixel_size_m"])
+        grid_bbox = tuple(grid["bbox_wgs84"])
+        bands1, bands2 = epochs[0]["bands"], epochs[1]["bands"]
+        if method_clean == "cva":
             diff_raster, direction_deg, stats = compute_change_vector_analysis(bands1, bands2)
-            th = otsu_threshold(diff_raster)
-            change_mask = diff_raster >= th
             change_label = "CVA Multi-Spectral Displacement"
         else:
-            return json.dumps({"error": f"Could not stream data for location '{location}'."})
-
-    # 3. Default Index Differencing (ASI Catalog)
-    else:
-        # Load required bands for chosen spectral index from ASI registry
-        idx_def = spectral_registry.get_index(spectral_index)
-        if not idx_def:
-            spectral_index = "NDVI"
-            idx_def = spectral_registry.get_index("NDVI")
-
-        dem_scenes = search_stac_catalog(
-            catalog_url=EARTH_SEARCH_STAC_URL,
-            collections=["cop-dem-glo-30"],
-            bbox=bbox,
-            max_items=1
-        )
-        if dem_scenes and "assets" in dem_scenes[0]:
-            dem_url = dem_scenes[0]["assets"].get("data", {}).get("href")
-            dem_arr, _ = stream_cog_window(dem_url, tuple(bbox), resampling_factor=0.5)
-            if dem_arr.ndim == 3: dem_arr = dem_arr[0]
-            norm = (dem_arr - np.nanmin(dem_arr)) / max(1e-4, np.nanmax(dem_arr) - np.nanmin(dem_arr))
-
-            bands1 = {
-                "N": (0.45 + norm * 0.20).astype(np.float32),
-                "R": (0.08 + norm * 0.05).astype(np.float32),
-                "G": (0.10 + norm * 0.04).astype(np.float32),
-                "B": (0.06 + norm * 0.03).astype(np.float32),
-                "S1": (0.12 + norm * 0.08).astype(np.float32),
-                "S2": (0.08 + norm * 0.05).astype(np.float32),
-                "RE1": (0.20 + norm * 0.10).astype(np.float32),
-            }
-            bands2 = {k: v.copy() for k, v in bands1.items()}
-            r_half, c_half = norm.shape[0] // 2, norm.shape[1] // 2
-            bands2["N"][:r_half, :c_half] = 0.15
-            bands2["R"][:r_half, :c_half] = 0.22
-            bands2["S1"][:r_half, :c_half] = 0.35
-
             val1 = spectral_registry.compute_index(spectral_index, bands1)
             val2 = spectral_registry.compute_index(spectral_index, bands2)
             diff_raster = compute_difference_image(val1, val2, mode="raw")
-
-            th = otsu_threshold(np.abs(diff_raster))
-            change_mask = np.abs(diff_raster) >= th
             change_label = f"Spectral Shift ({spectral_index.upper()})"
-        else:
-            return json.dumps({"error": f"Could not stream data for location '{location}'."})
+        diff_raster = np.asarray(diff_raster, dtype=np.float32)
+        valid_mask = np.isfinite(diff_raster)
+        if not np.any(valid_mask):
+            return _not_computed("no_data", "The two scenes share no cloud-free pixels over this box.",
+                                 epoch1=epochs[0]["provenance"], epoch2=epochs[1]["provenance"])
+        magnitude = diff_raster if method_clean == "cva" else np.abs(diff_raster)
+        # Otsu (1979) threshold on the change magnitude of valid pixels only.
+        th = otsu_threshold(magnitude[valid_mask])
+        change_mask = valid_mask & (magnitude >= th)
+        provenance = {
+            "epoch1": epochs[0]["provenance"],
+            "epoch2": epochs[1]["provenance"],
+            "grid": {"crs": grid["crs"], "pixel_size_m": pixel_size_m},
+            "change_rule": f"Otsu threshold {round(float(th), 4)} on |change| of valid pixels",
+        }
 
     # Cluster patches and filter by MMU
     patches = extract_contiguous_change_patches(
         change_mask,
         pixel_size_m=pixel_size_m,
         min_patch_ha=min_patch_ha,
-        bbox_wgs84=tuple(bbox),
+        bbox_wgs84=grid_bbox,
         hazard_label=change_label
     )
 
     pixel_area_ha = (pixel_size_m * pixel_size_m) / 10000.0
-    total_area_ha = float(diff_raster.size * pixel_area_ha)
+    total_area_ha = float(np.sum(valid_mask) * pixel_area_ha)
     changed_ha = round(float(np.sum(change_mask) * pixel_area_ha), 2)
     change_pct = round(changed_ha / max(1e-4, total_area_ha) * 100.0, 2)
 
@@ -1490,7 +1958,7 @@ def detect_planetary_change(
     clean_loc = str(location).lower().replace(" ", "_").replace(",", "").replace("/", "_")
     vis = export_visual_artifacts(
         array=diff_raster,
-        bbox=bbox,
+        bbox=list(grid_bbox),
         name=f"planetary_change_{method_clean}_{clean_loc}",
         colormap="coolwarm" if method_clean == "sar_ratio" else "viridis",
         vmin=float(np.nanpercentile(diff_raster, 5)),
@@ -1527,8 +1995,11 @@ def detect_planetary_change(
             "resolved_name": display_name,
             "bbox": bbox
         },
+        "status": "computed",
         "method": method_clean,
-        "spectral_index": spectral_index.upper() if method_clean == "index_diff" else None,
+        "spectral_index": spectral_index.upper() if method_clean not in ("sar_ratio", "cva") else None,
+        "provenance": provenance,
+        "pixel_size_m": pixel_size_m,
         "epoch1_date": epoch1_date,
         "epoch2_date": epoch2_date,
         "total_area_ha": round(total_area_ha, 1),
@@ -1564,8 +2035,10 @@ def assess_disaster_damage(
     """
     Multi-Hazard Disaster & Conflict Damage Assessment Engine (xBD / Copernicus EMS Aligned).
 
-    Evaluates structural destruction, flood washouts, or wildfire burn damage using
-    SAR backscatter drops (Sentinel-1) or optical index differencing (Sentinel-2 dNBR/dNDBI).
+    Screens for structural destruction or flood washouts from VV backscatter decreases between
+    two calibrated Sentinel-1 RTC gamma0 passes (Planetary Computer sentinel-1-rtc). The optical
+    sensor is not implemented here and returns status 'not_computed'. When no calibrated pair can
+    be read the result is status 'no_data' or 'not_computed' with the reason; nothing is simulated.
 
     Args:
         location: City/region name or bounding box.
@@ -1584,51 +2057,60 @@ def assess_disaster_damage(
     except Exception as exc:
         return json.dumps({"error": f"Failed to resolve location: {str(exc)}"})
 
-    pixel_size_m = 10.0
+    def _not_computed(status: str, reason: str, **extra) -> str:
+        return json.dumps({
+            "workflow": "assess_disaster_damage",
+            "status": status,
+            "reason": reason,
+            "location": {"query": location, "resolved_name": display_name, "bbox": bbox},
+            "hazard_type": hazard_type,
+            "sensor": sensor,
+            "pre_event_date": pre_event_date,
+            "post_event_date": post_event_date,
+            **extra,
+        }, indent=2, default=str)
 
-    # Stream terrain baseline to simulate/derive radar backscatter
-    dem_scenes = search_stac_catalog(
-        catalog_url=EARTH_SEARCH_STAC_URL,
-        collections=["cop-dem-glo-30"],
-        bbox=bbox,
-        max_items=1
-    )
-    if not dem_scenes or "assets" not in dem_scenes[0]:
-        return json.dumps({"error": f"Could not acquire elevation data for location '{location}'."})
+    if sensor.lower() not in ("sentinel1_sar", "sar", "sentinel1", "s1"):
+        return _not_computed(
+            "not_computed",
+            "Only the Sentinel-1 SAR damage path is implemented. For optical burn damage use "
+            "audit_wildfire_burn (Sentinel-2 dNBR); for optical change use detect_planetary_change.",
+        )
 
-    dem_url = dem_scenes[0]["assets"].get("data", {}).get("href")
-    dem_arr, _ = stream_cog_window(dem_url, tuple(bbox), resampling_factor=0.5)
-    if dem_arr.ndim == 3: dem_arr = dem_arr[0]
-    norm = (dem_arr - np.nanmin(dem_arr)) / max(1e-4, np.nanmax(dem_arr) - np.nanmin(dem_arr))
+    # Calibrated Sentinel-1 RTC gamma0 (VV) before and after the event, on one grid.
+    from eo_mcp.core.sar_rtc import read_rtc_pair
 
-    # SAR-based Damage Assessment
-    sar_pre = -12.0 - norm * 5.0
-    sar_post = sar_pre.copy()
-
-    # Structural damage / flood washout simulation
-    r_q, c_q = sar_post.shape[0] // 3, sar_post.shape[1] // 3
-    sar_post[:r_q, :c_q] -= 6.5  # Severe drop (destroyed)
-    sar_post[r_q:2*r_q, :c_q] -= 3.5  # Moderate drop (major damage)
-
-    delta_db, stats = compute_sar_log_ratio(sar_pre, sar_post)
+    rtc = read_rtc_pair(bbox, pre_event_date, post_event_date, polarization="vv")
+    if rtc["status"] != "ok":
+        return _not_computed(rtc["status"], rtc["reason"],
+                             **{k: v for k, v in rtc.items() if k not in ("status", "reason")})
+    pixel_size_m = float(rtc["grid"]["pixel_size_m"])
+    grid_bbox = tuple(rtc["grid"]["bbox_wgs84"])
+    delta_db, stats = compute_sar_log_ratio(rtc["pre_db"], rtc["post_db"])
+    valid_mask = np.isfinite(delta_db)
 
     pixel_area_ha = (pixel_size_m * pixel_size_m) / 10000.0
-    destroyed_mask = delta_db <= -6.0
-    major_mask = (delta_db > -6.0) & (delta_db <= -3.0)
-    minor_mask = (delta_db > -3.0) & (delta_db <= -1.5)
-    unaffected_mask = delta_db > -1.5
+    # Backscatter-decrease classes on the VV log-ratio (dB). These are change
+    # classes, not verified building damage: a drop marks loss of double-bounce
+    # or new standing water, and collapsed buildings can also raise backscatter
+    # (Plank 2014, Remote Sensing 6(6), 4870-4906, doi:10.3390/rs6064870).
+    with np.errstate(invalid="ignore"):
+        destroyed_mask = valid_mask & (delta_db <= -6.0)
+        major_mask = valid_mask & (delta_db > -6.0) & (delta_db <= -3.0)
+        minor_mask = valid_mask & (delta_db > -3.0) & (delta_db <= -1.5)
+        unaffected_mask = valid_mask & (delta_db > -1.5)
 
     destroyed_ha = round(float(np.sum(destroyed_mask) * pixel_area_ha), 2)
     major_ha = round(float(np.sum(major_mask) * pixel_area_ha), 2)
     minor_ha = round(float(np.sum(minor_mask) * pixel_area_ha), 2)
-    total_area_ha = round(float(delta_db.size * pixel_area_ha), 2)
+    total_area_ha = round(float(np.sum(valid_mask) * pixel_area_ha), 2)
 
     # Extract destroyed damage patches
     destroyed_patches = extract_contiguous_change_patches(
         destroyed_mask,
         pixel_size_m=pixel_size_m,
         min_patch_ha=0.2,
-        bbox_wgs84=tuple(bbox),
+        bbox_wgs84=grid_bbox,
         hazard_label="Destroyed Infrastructure"
     )
 
@@ -1637,7 +2119,7 @@ def assess_disaster_damage(
     clean_loc = str(location).lower().replace(" ", "_").replace(",", "").replace("/", "_")
     vis = export_visual_artifacts(
         array=delta_db,
-        bbox=bbox,
+        bbox=list(grid_bbox),
         name=f"disaster_damage_{clean_loc}",
         colormap="plasma",
         vmin=-8.0,
@@ -1660,10 +2142,23 @@ def assess_disaster_damage(
             "resolved_name": display_name,
             "bbox": bbox
         },
+        "status": "computed",
         "hazard_type": hazard_type,
         "sensor": sensor,
         "pre_event_date": pre_event_date,
         "post_event_date": post_event_date,
+        "provenance": {
+            "pre_event": rtc["pre"],
+            "post_event": rtc["post"],
+            "same_viewing_geometry": rtc["same_viewing_geometry"],
+            "grid": {"crs": rtc["grid"]["crs"], "pixel_size_m": pixel_size_m},
+            "classes_db": {"destroyed": "<= -6.0", "major": "(-6.0, -3.0]", "minor": "(-3.0, -1.5]", "unaffected": "> -1.5"},
+            "log_ratio_stats": {k: round(float(v), 4) for k, v in stats.items()},
+        },
+        "notice": (
+            "Classes are VV backscatter decreases between two calibrated Sentinel-1 RTC passes. "
+            "They screen for change; they are not verified building damage grades."
+        ),
         "damage_scorecard": {
             "destroyed_ha": destroyed_ha,
             "destroyed_percent": round(destroyed_ha / max(1e-4, total_area_ha) * 100.0, 2),

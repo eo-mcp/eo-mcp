@@ -30,6 +30,7 @@ References:
 
 from typing import List, Dict, Any, Optional, Tuple
 import csv
+import datetime as _dt
 import math
 import os
 import httpx
@@ -146,6 +147,12 @@ def fetch_firms_hotspots(
         return []
     template = public[source]
     span = "24h" if days <= 1 else "7d"
+    # The keyless feeds are fixed 24h / 7d files, so the day window must be applied here.
+    cutoff = None
+    if span == "7d" and days < 7:
+        today = _dt.datetime.now(_dt.timezone.utc).date()
+        cutoff = (today - _dt.timedelta(days=max(1, days) - 1)).isoformat()
+    dropped_old = 0
     url = template.format(span=span)
     try:
         with httpx.Client(timeout=max(timeout, 60.0), follow_redirects=True) as client:
@@ -166,7 +173,11 @@ def fetch_firms_hotspots(
                     parts = next(csv.reader([line]))
                     if len(parts) != len(header):
                         continue
-                    item = _hotspot(dict(zip(header, parts)), "NASA_FIRMS_Public_CSV")
+                    row = dict(zip(header, parts))
+                    if cutoff is not None and (row.get("acq_date") or "") < cutoff:
+                        dropped_old += 1
+                        continue
+                    item = _hotspot(row, "NASA_FIRMS_Public_CSV")
                     if item:
                         hotspots.append(item)
     except Exception as exc:
@@ -177,6 +188,8 @@ def fetch_firms_hotspots(
         return []
 
     window = "the latest 24 hours" if span == "24h" else "the latest 7 days"
+    if cutoff is not None:
+        window += f", kept acq_date >= {cutoff} UTC for days={days}; {dropped_old} older row(s) skipped feed-wide"
     extra = ""
     if days > 7:
         extra = " A keyless feed cannot cover more than 7 days."

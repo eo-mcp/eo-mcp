@@ -263,7 +263,24 @@ def _stream_cog_rasterio(
             else:
                 left, bottom, right, top = min_lon, min_lat, max_lon, max_lat
 
+            # Determine pixel window
             window = from_bounds(left, bottom, right, top, transform=src.transform)
+            window = window.round_offsets().round_lengths()
+            from rasterio.windows import Window
+            requested = window
+            try:
+                window = window.intersection(Window(0, 0, src.width, src.height))
+            except Exception:
+                window = Window(0, 0, 0, 0)
+            if window.width <= 0 or window.height <= 0:
+                data = np.ma.masked_all((src.count, 1, 1), dtype=np.float32)
+                profile = src.profile.copy()
+                profile.update({"height": 1, "width": 1, "not_read": True,
+                                "reason": "bbox does not intersect this raster",
+                                "bbox_coverage": 0.0})
+                return data, profile
+            req_px = float(requested.width) * float(requested.height)
+            bbox_coverage = round(float(window.width) * float(window.height) / req_px, 4) if req_px > 0 else 0.0
 
             out_shape = None
             if resampling_factor != 1.0:
@@ -274,14 +291,23 @@ def _stream_cog_rasterio(
                 )
 
             data = src.read(window=window, out_shape=out_shape, masked=True)
+            # Compute the transform of the pixels actually returned (scaled when downsampled).
             win_transform = src.window_transform(window)
+            out_h, out_w = int(data.shape[1]), int(data.shape[2])
+            out_transform = scale_window_transform(
+                win_transform, float(window.width), float(window.height), out_w, out_h
+            )
             profile = src.profile.copy()
             profile.update({
-                "height": data.shape[1],
-                "width": data.shape[2],
-                "transform": win_transform,
+                "height": out_h,
+                "width": out_w,
+                "transform": out_transform,
+                "native_transform": src.transform,
+                "resampling_factor": resampling_factor,
+                "bbox_coverage": bbox_coverage,
                 "engine": "rasterio-gdal"
             })
+            profile.update(pixel_size_from_transform(out_transform, src.crs, bbox_wgs84))
             return data, profile
 
 
@@ -488,3 +514,34 @@ def stream_cog_window(
     raise RuntimeError(
         f"No raster engine available. Rasterio error: {_RASTERIO_ERROR}; Tifffile error: {_TIFFFILE_ERROR}"
     )
+def scale_window_transform(win_transform, window_width: float, window_height: float,
+                           out_width: int, out_height: int):
+    """Scale a window transform so it describes an out_width x out_height grid."""
+    from affine import Affine
+
+    sx = float(window_width) / max(1, int(out_width))
+    sy = float(window_height) / max(1, int(out_height))
+    return win_transform @ Affine.scale(sx, sy) if hasattr(Affine, "__matmul__") else win_transform * Affine.scale(sx, sy)
+
+
+def pixel_size_from_transform(transform, crs=None, bbox_wgs84=None) -> dict:
+    """Pixel size of a grid in CRS units and, approximately, in metres."""
+    xres = abs(float(transform.a))
+    yres = abs(float(transform.e))
+    out = {"pixel_size": (xres, yres)}
+    is_geographic = False
+    try:
+        is_geographic = bool(crs is not None and getattr(crs, "is_geographic", False))
+    except Exception:
+        is_geographic = False
+    if is_geographic:
+        lat = 0.0
+        if bbox_wgs84 is not None:
+            lat = (float(bbox_wgs84[1]) + float(bbox_wgs84[3])) / 2.0
+        x_m = xres * 111320.0 * math.cos(math.radians(lat))
+        y_m = yres * 111320.0
+    else:
+        x_m, y_m = xres, yres
+    out["pixel_size_m"] = (round(x_m, 4), round(y_m, 4))
+    out["pixel_area_m2"] = round(x_m * y_m, 4)
+    return out
