@@ -76,34 +76,67 @@ def generate_cdse_download_info(product_id: str) -> Dict[str, Any]:
 
 
 
+CDSE_SENTINEL1_GRD_COLLECTION = "sentinel-1-grd"
+
+
+def to_rfc3339_interval(datetime_range: str) -> str:
+    """Turn '2024-06-01/2024-06-30' or '2024-06-01' into a full RFC 3339 interval.
+
+    The CDSE STAC API rejects bare dates with HTTP 400 ("invalid datetime
+    separator"). A start date becomes 00:00:00Z and an end date 23:59:59Z so
+    the whole end day is included. Open ends ('..') and full timestamps pass
+    through unchanged.
+    """
+    def _one(part: str, end: bool) -> str:
+        part = part.strip()
+        if part in ("", ".."):
+            return ".."
+        if "T" in part or "t" in part:
+            return part if part[-1] in "Zz" or "+" in part[10:] or "-" in part[10:] else part + "Z"
+        return f"{part}T23:59:59Z" if end else f"{part}T00:00:00Z"
+
+    raw = (datetime_range or "").strip()
+    if "/" in raw:
+        start, end = raw.split("/", 1)
+        return f"{_one(start, False)}/{_one(end, True)}"
+    return f"{_one(raw, False)}/{_one(raw, True)}"
+
+
 def search_cdse_sentinel1(
     bbox: List[float],
     datetime_range: str,
     limit: int = 5
 ) -> List[Dict[str, Any]]:
-    """Search Copernicus Data Space Ecosystem for Sentinel-1 GRD SAR scenes."""
-    # Build open OData or STAC search
-    endpoint = f"{CDSE_STAC_URL}/search"
+    """Search the CDSE STAC API for Sentinel-1 GRD scenes (no account needed for search).
+
+    Returns a list of scene dicts, or a single-item list with an "error" key
+    describing the HTTP status and response when the request fails. Pixel
+    access to CDSE assets needs a CDSE login (S3 keys or an OIDC token).
+    """
+    endpoint = f"{CDSE_STAC_URL.rstrip('/')}/search"
     payload = {
-        "collections": ["SENTINEL-1"],
-        "bbox": bbox,
-        "datetime": datetime_range,
-        "limit": limit
+        "collections": [CDSE_SENTINEL1_GRD_COLLECTION],
+        "bbox": list(bbox),
+        "datetime": to_rfc3339_interval(datetime_range),
+        "limit": limit,
     }
-    
+
     try:
-        response = httpx.post(endpoint, json=payload, timeout=15.0)
-        if response.status_code == 200:
-            data = response.json()
-            items = []
-            for feat in data.get("features", []):
-                items.append({
-                    "id": feat.get("id"),
-                    "datetime": feat.get("properties", {}).get("datetime"),
-                    "bbox": feat.get("bbox", bbox),
-                    "assets": list(feat.get("assets", {}).keys())
-                })
-            return items
+        response = httpx.post(endpoint, json=payload, timeout=30.0)
     except Exception as e:
         return [{"error": f"CDSE query error: {str(e)}"}]
-    return []
+    if response.status_code != 200:
+        return [{"error": f"CDSE search returned HTTP {response.status_code}: {response.text[:300]}"}]
+    items = []
+    for feat in response.json().get("features", []):
+        props = feat.get("properties", {})
+        items.append({
+            "id": feat.get("id"),
+            "datetime": props.get("datetime"),
+            "bbox": feat.get("bbox", bbox),
+            "platform": props.get("platform"),
+            "orbit_state": props.get("sat:orbit_state"),
+            "polarizations": props.get("sar:polarizations"),
+            "assets": list(feat.get("assets", {}).keys()),
+        })
+    return items
