@@ -69,6 +69,8 @@ TOOL_CATEGORIES = {
             "analyze_urban_heat_island",
             "analyze_reservoir_drought",
             "monitor_crop_phenology",
+            "analyze_spectral_trend",
+            "compute_trend_statistics",
             "monitor_atmospheric_emissions",
         ]
     },
