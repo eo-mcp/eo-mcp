@@ -108,7 +108,9 @@ def search_opera_products(
         "collections": [coll_id],
         "bbox": bbox,
         "datetime": _rfc3339_range(datetime_range),
-        "limit": limit
+        # Cloud cover is filtered client-side, so fetch a larger page when a
+        # cloud limit is set and trim to `limit` after filtering.
+        "limit": min(max(limit * 10, 50), 250) if max_cloud_cover is not None else limit
     }
 
     try:
@@ -129,6 +131,8 @@ def search_opera_products(
                         if isinstance(a_val, dict) and "href" in a_val:
                             assets_map[a_name] = a_val["href"]
 
+                    if len(results) >= limit:
+                        break
                     results.append(
                         OPERAProductItem(
                             id=feat.get("id", "unknown"),
