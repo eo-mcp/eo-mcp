@@ -1,10 +1,10 @@
 {
   "name": "eo-mcp",
   "version": "0.1.0",
-  "tool_count": 56,
+  "tool_count": 62,
   "browser_tool_count": 7,
   "spectral_index_count": 280,
-  "category_count": 9,
+  "category_count": 10,
   "categories": [
     {
       "key": "workflows",
@@ -34,7 +34,7 @@
       "key": "climate",
       "label": "Climate & Agriculture",
       "description": "Long-term climate, environmental, and agricultural monitoring.",
-      "count": 4
+      "count": 6
     },
     {
       "key": "maritime",
@@ -59,6 +59,12 @@
       "label": "Google Earth Engine",
       "description": "Planetary Google Earth Engine workflows: 50-year multi-sensor temporal composites, spectral indices, zonal statistics, raster masking, threshold area, training polygon sampling, and scientific factuality auditing.",
       "count": 11
+    },
+    {
+      "key": "foundation_models",
+      "label": "Copernicus Foundation Model Embeddings",
+      "description": "ThinkingEarth / Copernicus-FM 768-D planetary Earth Observation foundation model embeddings (0.25-deg ERA5-aligned grid): point queries, landscape analog similarity search, PCA-RGB & cosine K-Means semantic structure mapping, and regional divergence analysis.",
+      "count": 4
     }
   ],
   "tools": [
@@ -236,6 +242,108 @@
         "format": "summary"
       },
       "cli_example": "eo-mcp drought --bbox -4.5 37.5 -4.0 38.0"
+    },
+    {
+      "name": "analyze_spectral_trend",
+      "category": "climate",
+      "category_label": "Climate & Agriculture",
+      "categories": [
+        "climate"
+      ],
+      "runtime": "python",
+      "description": "Multi-year greening/browning (or wetting/drying) trend of a spectral index over an area, from real Sentinel-2 L2A scenes: one cloud-masked seasonal value per year, then Sen's slope and a modified Mann-Kendall test across the years.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "start_year": {
+            "default": 2017,
+            "title": "Start Year",
+            "type": "integer"
+          },
+          "end_year": {
+            "default": 2025,
+            "title": "End Year",
+            "type": "integer"
+          },
+          "index": {
+            "default": "NDVI",
+            "title": "Index",
+            "type": "string"
+          },
+          "months": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Months"
+          },
+          "max_cloud_cover": {
+            "default": 30.0,
+            "title": "Max Cloud Cover",
+            "type": "number"
+          },
+          "scenes_per_year": {
+            "default": 3,
+            "title": "Scenes Per Year",
+            "type": "integer"
+          },
+          "test": {
+            "default": "hamed_rao",
+            "title": "Test",
+            "type": "string"
+          },
+          "alpha": {
+            "default": 0.05,
+            "title": "Alpha",
+            "type": "number"
+          },
+          "per": {
+            "default": "decade",
+            "title": "Per",
+            "type": "string"
+          },
+          "min_valid_years": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Valid Years"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "analyze_spectral_trendArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          -0.42,
+          39.38,
+          -0.31,
+          39.52
+        ]
+      },
+      "cli_example": "eo-mcp  # MCP tool 'analyze_spectral_trend' via stdio or eo-mcp serve"
     },
     {
       "name": "analyze_urban_heat_island",
@@ -737,6 +845,110 @@
       "cli_example": "eo-mcp  # MCP tool 'calculate_spectral_index' via stdio or eo-mcp serve"
     },
     {
+      "name": "compare_copernicus_regions",
+      "category": "foundation_models",
+      "category_label": "Copernicus Foundation Model Embeddings",
+      "categories": [
+        "foundation_models"
+      ],
+      "runtime": "python",
+      "description": "Compare two geographic regions in Copernicus-FM 768-D latent embedding space. Computes centroid cosine similarity, L2 distance, intra-region cohesion, symmetric Chamfer-style mean best-analog cosine similarity, linear MMD^2, and top 10 divergent latent dimensions.",
+      "input_schema": {
+        "properties": {
+          "bbox_a": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox A"
+          },
+          "bbox_b": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox B"
+          },
+          "location_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location A"
+          },
+          "location_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location B"
+          },
+          "radius_deg": {
+            "default": 0.5,
+            "title": "Radius Deg",
+            "type": "number"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Path"
+          }
+        },
+        "title": "compare_copernicus_regionsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox_a": [
+          60.0,
+          -70.0,
+          66.0,
+          -67.0
+        ],
+        "bbox_b": [
+          68.0,
+          -70.0,
+          74.0,
+          -67.0
+        ],
+        "location_a": "Mac. Robertson Land West",
+        "location_b": "Mac. Robertson Land East"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'compare_copernicus_regions' via stdio or eo-mcp serve"
+    },
+    {
       "name": "compute_custom_spectral_index",
       "category": "spectral",
       "category_label": "Spectral & Terrain",
@@ -840,6 +1052,82 @@
         "datetime_range": "2024-06-01/2024-08-31"
       },
       "cli_example": "eo-mcp  # MCP tool 'compute_temporal_composite' via stdio or eo-mcp serve"
+    },
+    {
+      "name": "compute_trend_statistics",
+      "category": "climate",
+      "category_label": "Climate & Agriculture",
+      "categories": [
+        "climate"
+      ],
+      "runtime": "python",
+      "description": "Sen's slope and a Mann-Kendall trend test on any time series you already have (an NDVI series, reservoir areas, land-surface temperatures, OPERA water counts). Deterministic and offline: no data is fetched, nothing is filled in.",
+      "input_schema": {
+        "properties": {
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "test": {
+            "default": "hamed_rao",
+            "title": "Test",
+            "type": "string"
+          },
+          "alpha": {
+            "default": 0.05,
+            "title": "Alpha",
+            "type": "number"
+          },
+          "per": {
+            "default": "year",
+            "title": "Per",
+            "type": "string"
+          },
+          "seasons": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seasons"
+          }
+        },
+        "required": [
+          "values",
+          "dates"
+        ],
+        "title": "compute_trend_statisticsArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "values": [],
+        "dates": "2024-06-01"
+      },
+      "cli_example": "eo-mcp  # MCP tool 'compute_trend_statistics' via stdio or eo-mcp serve"
     },
     {
       "name": "configure_credentials",
@@ -1600,6 +1888,127 @@
         "hazard_type": "general"
       },
       "cli_example": "eo-mcp export-map --title \"Valencia EO\" --bbox -0.42 39.42 -0.32 39.50"
+    },
+    {
+      "name": "find_similar_copernicus_landscapes",
+      "category": "foundation_models",
+      "category_label": "Copernicus Foundation Model Embeddings",
+      "categories": [
+        "foundation_models"
+      ],
+      "runtime": "python",
+      "description": "Find top-K global landscape analogs by cosine similarity in Copernicus-FM embedding space. Compares the 768-D foundation model embedding at a reference location against every valid land cell inside search_bbox, masking ocean zero-vectors and excluding cells closer than min_distance_km.",
+      "input_schema": {
+        "properties": {
+          "search_bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Search Bbox",
+            "type": "array"
+          },
+          "reference_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference Location"
+          },
+          "reference_lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference Lon"
+          },
+          "reference_lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference Lat"
+          },
+          "top_k": {
+            "default": 10,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "min_distance_km": {
+            "default": 50.0,
+            "title": "Min Distance Km",
+            "type": "number"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "export_visuals": {
+            "default": true,
+            "title": "Export Visuals",
+            "type": "boolean"
+          },
+          "output_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Dir"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Path"
+          }
+        },
+        "required": [
+          "search_bbox"
+        ],
+        "title": "find_similar_copernicus_landscapesArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "reference_lon": 64.5,
+        "reference_lat": -68.75,
+        "search_bbox": [
+          55.0,
+          -72.0,
+          75.0,
+          -64.0
+        ],
+        "top_k": 10,
+        "min_distance_km": 50.0,
+        "format": "summary",
+        "export_visuals": true
+      },
+      "cli_example": "eo-mcp  # MCP tool 'find_similar_copernicus_landscapes' via stdio or eo-mcp serve"
     },
     {
       "name": "gee_audit_factuality",
@@ -2578,6 +2987,83 @@
       "cli_example": "eo-mcp  # MCP tool 'list_supported_collections' via stdio or eo-mcp serve"
     },
     {
+      "name": "map_copernicus_embedding_structure",
+      "category": "foundation_models",
+      "category_label": "Copernicus Foundation Model Embeddings",
+      "categories": [
+        "foundation_models"
+      ],
+      "runtime": "python",
+      "description": "Map semantic landscape structure inside bbox using deterministic PCA-RGB and cosine K-Means. Computes SVD-based 3-component PCA (with 2nd-98th percentile contrast stretch and transparent ocean alpha=0) alongside deterministic farthest-cosine-seeded K-Means clustering over the 768-D Copernicus-FM embeddings.",
+      "input_schema": {
+        "properties": {
+          "bbox": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Bbox",
+            "type": "array"
+          },
+          "n_clusters": {
+            "default": 5,
+            "title": "N Clusters",
+            "type": "integer"
+          },
+          "format": {
+            "default": "summary",
+            "title": "Format",
+            "type": "string"
+          },
+          "export_visuals": {
+            "default": true,
+            "title": "Export Visuals",
+            "type": "boolean"
+          },
+          "output_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Dir"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Path"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "title": "map_copernicus_embedding_structureArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "bbox": [
+          55.0,
+          -72.0,
+          75.0,
+          -64.0
+        ],
+        "n_clusters": 5,
+        "format": "summary",
+        "export_visuals": true
+      },
+      "cli_example": "eo-mcp  # MCP tool 'map_copernicus_embedding_structure' via stdio or eo-mcp serve"
+    },
+    {
       "name": "monitor_atmospheric_emissions",
       "category": "climate",
       "category_label": "Climate & Agriculture",
@@ -2689,6 +3175,86 @@
         "format": "summary"
       },
       "cli_example": "eo-mcp crop-phenology --bbox -4.5 37.5 -4.3 37.7 --year 2024"
+    },
+    {
+      "name": "query_copernicus_embedding",
+      "category": "foundation_models",
+      "category_label": "Copernicus Foundation Model Embeddings",
+      "categories": [
+        "foundation_models"
+      ],
+      "runtime": "python",
+      "description": "Query the ThinkingEarth / Copernicus-FM 768-D global embedding at a point or location. Streams only the single intersecting tile from the CC-BY-4.0 Copernicus-Embed-025deg GeoTIFF (0.25-deg ERA5-aligned EPSG:4326 grid) via HTTP 206 range requests with local disk caching. Requires zero PyTorch, GPU, or C-extension dependencies.",
+      "input_schema": {
+        "properties": {
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lon"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lat"
+          },
+          "radius_deg": {
+            "default": 0.0,
+            "title": "Radius Deg",
+            "type": "number"
+          },
+          "include_vector": {
+            "default": false,
+            "title": "Include Vector",
+            "type": "boolean"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Path"
+          }
+        },
+        "title": "query_copernicus_embeddingArguments",
+        "type": "object"
+      },
+      "example_args": {
+        "location": "Strasbourg, France",
+        "radius_deg": 0.0,
+        "include_vector": false
+      },
+      "cli_example": "eo-mcp  # MCP tool 'query_copernicus_embedding' via stdio or eo-mcp serve"
     },
     {
       "name": "query_nasa_opera",
