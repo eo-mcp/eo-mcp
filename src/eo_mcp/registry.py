@@ -115,6 +115,15 @@ TOOL_CATEGORIES = {
             "gee_audit_factuality",
             "gee_execute_code",
         ]
+    },
+    "foundation_models": {
+        "description": "ThinkingEarth / Copernicus-FM 768-D planetary Earth Observation foundation model embeddings (0.25-deg ERA5-aligned grid): point queries, landscape analog similarity search, PCA-RGB & cosine K-Means semantic structure mapping, and regional divergence analysis.",
+        "tools": [
+            "query_copernicus_embedding",
+            "find_similar_copernicus_landscapes",
+            "map_copernicus_embedding_structure",
+            "compare_copernicus_regions",
+        ]
     }
 }
 
@@ -130,6 +139,8 @@ PROFILES = {
     "geolibre": ["geolibre", "core"],
     "earth_engine": ["earth_engine", "core"],
     "gee": ["earth_engine", "core"],
+    "foundation_models": ["foundation_models", "core", "geolibre"],
+    "embeddings": ["foundation_models", "core", "geolibre"],
 }
 
 

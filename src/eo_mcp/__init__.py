@@ -19,6 +19,11 @@ _LAZY_IMPORTS = {
     "discover_tools": "eo_mcp.registry",
     "get_active_profile": "eo_mcp.registry",
     "get_allowed_tools": "eo_mcp.registry",
+    "CopernicusEmbedClient": "eo_mcp.core.copernicus_embed",
+    "query_embedding": "eo_mcp.core.copernicus_embed",
+    "find_similar_landscapes": "eo_mcp.core.copernicus_embed",
+    "map_embedding_structure": "eo_mcp.core.copernicus_embed",
+    "compare_regions": "eo_mcp.core.copernicus_embed",
 }
 
 def __getattr__(name: str):

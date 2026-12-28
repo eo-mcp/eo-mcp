@@ -165,6 +165,20 @@ from eo_mcp.core.gee.catalog import (
     get_dataset_entry as _get_gee_dataset_entry,
 )
 from eo_mcp.core.gee.indices import evaluate_custom_expression as _evaluate_custom_expression
+from eo_mcp.core.copernicus_embed import (
+    CopernicusEmbedClient as _CopernicusEmbedClient,
+    query_embedding as _query_copernicus_embedding,
+    find_similar_landscapes as _find_similar_copernicus_landscapes,
+    map_embedding_structure as _map_copernicus_embedding_structure,
+    compare_regions as _compare_copernicus_regions,
+    resolve_point_or_location as _resolve_point_or_location,
+    similarity_to_geojson as _similarity_to_geojson,
+    similarity_to_csv as _similarity_to_csv,
+    structure_to_geojson as _structure_to_geojson,
+    structure_to_csv as _structure_to_csv,
+    export_similarity_visuals as _export_similarity_visuals,
+    export_embedding_structure_visuals as _export_embedding_structure_visuals,
+)
 
 
 # Initialize FastMCP Server
@@ -182,6 +196,13 @@ eo-mcp provides native planetary Earth Engine integration spanning 50+ years of 
 - Build cloud-masked, harmonized temporal composites via `gee_build_composite` (with automatic sensor fallbacks from Landsat MSS to Sentinel-2).
 - Compute spectral indices (`gee_compute_indices`), zonal summary stats (`gee_zonal_stats`), threshold area calculations (`gee_threshold_area`), and raster masks (`gee_mask_by_raster`).
 - Audit scientific assumptions and generate Mermaid pipeline graphs via `gee_audit_factuality`.
+
+COPERNICUS-FM FOUNDATION MODEL EMBEDDINGS (THINKINGEARTH, CC-BY-4.0):
+eo-mcp streams the open 768-D global Copernicus-Embed-025deg foundation model embedding map (0.25-deg ERA5-aligned EPSG:4326 grid) in pure Python with HTTP 206 tile caching (zero PyTorch, GPU, or GDAL required):
+- Query cell vectors and summary statistics via `query_copernicus_embedding`.
+- Discover global landscape analogs by cosine similarity via `find_similar_copernicus_landscapes`.
+- Compute deterministic PCA-RGB maps and cosine K-Means semantic clusters via `map_copernicus_embedding_structure`.
+- Quantify latent-space similarity, cohesion, and divergence between two regions via `compare_copernicus_regions`.
 
 AUTHENTICATION & CREDENTIAL DIRECTIVES:
 1. Default to zero-config public cloud streams: Baseline queries (Sentinel-2 L2A, Landsat 8/9, Copernicus DEM GLO-30, NASA FIRMS) stream directly from open government cloud archives (AWS Earth Search, NASA CMR, Planetary Computer) with NO credentials or API keys needed. Never block a user query when open public endpoints are available.
@@ -3659,6 +3680,246 @@ def gee_execute_code(code: str) -> str:
             "stdout": stdout_buf.getvalue(),
             "error": str(exc),
         }, indent=2)
+
+
+# ---------------------------------------------------------------------------
+# ThinkingEarth / Copernicus-FM Foundation Model Embedding Tools (CC-BY-4.0)
+# ---------------------------------------------------------------------------
+
+@eo_tool()
+def query_copernicus_embedding(
+    location: Optional[str] = None,
+    lon: Optional[float] = None,
+    lat: Optional[float] = None,
+    radius_deg: float = 0.0,
+    include_vector: bool = False,
+    source_path: Optional[str] = None,
+) -> str:
+    """
+    Query the ThinkingEarth / Copernicus-FM 768-D global embedding at a point or location.
+
+    Streams only the single intersecting tile from the CC-BY-4.0 Copernicus-Embed-025deg
+    GeoTIFF (0.25-deg ERA5-aligned EPSG:4326 grid) via HTTP 206 range requests with local
+    disk caching. Requires zero PyTorch, GPU, or C-extension dependencies.
+
+    Args:
+        location: Natural language place name (e.g. "Strasbourg, France"). Optional if lon/lat given.
+        lon: WGS84 longitude in [-180, 180].
+        lat: WGS84 latitude in [-90, 90].
+        radius_deg: If > 0, mean-pools valid land cells within [lon+/-r, lat+/-r].
+        include_vector: When True, includes all 768 float values in the response JSON.
+        source_path: Optional local GeoTIFF path or HTTP URL override.
+
+    Returns:
+        JSON string containing cell metadata, validity flag, L2 norm, dimension stats,
+        provenance, and optional 768-D vector.
+    """
+    try:
+        r_lon, r_lat, label = _resolve_point_or_location(location=location, lon=lon, lat=lat)
+        client = _CopernicusEmbedClient(source=source_path)
+        payload = _query_copernicus_embedding(
+            client=client,
+            lon=r_lon,
+            lat=r_lat,
+            radius_deg=float(radius_deg),
+            include_vector=bool(include_vector),
+            label=label,
+        )
+        return json.dumps(payload, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Copernicus embedding query failed: {exc}"})
+
+
+@eo_tool()
+def find_similar_copernicus_landscapes(
+    search_bbox: List[float],
+    reference_location: Optional[str] = None,
+    reference_lon: Optional[float] = None,
+    reference_lat: Optional[float] = None,
+    top_k: int = 10,
+    min_distance_km: float = 50.0,
+    format: str = "summary",
+    export_visuals: bool = True,
+    output_dir: Optional[str] = None,
+    source_path: Optional[str] = None,
+) -> str:
+    """
+    Find top-K global landscape analogs by cosine similarity in Copernicus-FM embedding space.
+
+    Compares the 768-D foundation model embedding at a reference location against every valid
+    land cell inside search_bbox, masking ocean zero-vectors and excluding cells closer than
+    min_distance_km.
+
+    Args:
+        search_bbox: Target search window [min_lon, min_lat, max_lon, max_lat] in WGS84.
+        reference_location: Natural language reference place name (optional if reference_lon/lat given).
+        reference_lon: Reference WGS84 longitude.
+        reference_lat: Reference WGS84 latitude.
+        top_k: Maximum number of analog matches to return (default 10).
+        min_distance_km: Minimum great-circle distance from reference point (default 50 km).
+        format: Output format: 'summary' (JSON), 'geojson' (RFC 7946 FeatureCollection), or 'csv'.
+        export_visuals: When True in summary mode, exports PNG, GeoTIFF, GeoJSON, and HTML map.
+        output_dir: Optional output directory for visual artifacts (default ./eo_outputs).
+        source_path: Optional local GeoTIFF path or HTTP URL override.
+
+    Returns:
+        JSON string (summary or geojson) or CSV string of ranked landscape analogs.
+    """
+    try:
+        fmt = format.lower().strip()
+        if fmt not in {"summary", "geojson", "csv"}:
+            return json.dumps({"error": "format must be 'summary', 'geojson', or 'csv'"})
+
+        ref_lon, ref_lat, ref_label = _resolve_point_or_location(
+            location=reference_location, lon=reference_lon, lat=reference_lat
+        )
+        client = _CopernicusEmbedClient(source=source_path)
+        res = _find_similar_copernicus_landscapes(
+            client=client,
+            ref_lon=ref_lon,
+            ref_lat=ref_lat,
+            search_bbox=search_bbox,
+            top_k=int(top_k),
+            min_distance_km=float(min_distance_km),
+            ref_label=ref_label,
+        )
+
+        if fmt == "geojson":
+            return json.dumps(_similarity_to_geojson(res), indent=2)
+        if fmt == "csv":
+            return _similarity_to_csv(res)
+
+        payload = {k: v for k, v in res.items() if k != "similarity_raster"}
+        if export_visuals:
+            payload["visual_artifacts"] = _export_similarity_visuals(
+                res, output_dir=output_dir, name=f"copernicus_similarity_{ref_label}"
+            )
+        return json.dumps(payload, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Copernicus landscape similarity search failed: {exc}"})
+
+
+@eo_tool()
+def map_copernicus_embedding_structure(
+    bbox: List[float],
+    n_clusters: int = 5,
+    format: str = "summary",
+    export_visuals: bool = True,
+    output_dir: Optional[str] = None,
+    source_path: Optional[str] = None,
+) -> str:
+    """
+    Map semantic landscape structure inside bbox using deterministic PCA-RGB and cosine K-Means.
+
+    Computes SVD-based 3-component PCA (with 2nd-98th percentile contrast stretch and transparent
+    ocean alpha=0) alongside deterministic farthest-cosine-seeded K-Means clustering over the
+    768-D Copernicus-FM embeddings.
+
+    Args:
+        bbox: Bounding box [min_lon, min_lat, max_lon, max_lat] in WGS84.
+        n_clusters: Target number of semantic clusters (default 5; capped if fewer valid cells exist).
+        format: Output format: 'summary' (JSON), 'geojson' (cluster medoids), or 'csv'.
+        export_visuals: When True in summary mode, exports RGBA PCA-RGB PNG, 3-band GeoTIFF,
+            cluster GeoJSON, and interactive dark-titanium HTML map.
+        output_dir: Optional output directory for visual artifacts (default ./eo_outputs).
+        source_path: Optional local GeoTIFF path or HTTP URL override.
+
+    Returns:
+        JSON string (summary or geojson) or CSV string describing PCA variance and clusters.
+    """
+    try:
+        fmt = format.lower().strip()
+        if fmt not in {"summary", "geojson", "csv"}:
+            return json.dumps({"error": "format must be 'summary', 'geojson', or 'csv'"})
+
+        client = _CopernicusEmbedClient(source=source_path)
+        res = _map_copernicus_embedding_structure(
+            client=client,
+            bbox=bbox,
+            n_clusters=int(n_clusters),
+        )
+
+        if fmt == "geojson":
+            return json.dumps(_structure_to_geojson(res), indent=2)
+        if fmt == "csv":
+            return _structure_to_csv(res)
+
+        payload = {
+            k: v for k, v in res.items() if k not in ("pca_rgba", "pc_raster", "cluster_raster")
+        }
+        if export_visuals:
+            payload["visual_artifacts"] = _export_embedding_structure_visuals(
+                res, output_dir=output_dir
+            )
+        return json.dumps(payload, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Copernicus embedding structure mapping failed: {exc}"})
+
+
+@eo_tool()
+def compare_copernicus_regions(
+    bbox_a: Optional[List[float]] = None,
+    bbox_b: Optional[List[float]] = None,
+    location_a: Optional[str] = None,
+    location_b: Optional[str] = None,
+    radius_deg: float = 0.5,
+    source_path: Optional[str] = None,
+) -> str:
+    """
+    Compare two geographic regions in Copernicus-FM 768-D latent embedding space.
+
+    Computes centroid cosine similarity, L2 distance, intra-region cohesion, symmetric
+    Chamfer-style mean best-analog cosine similarity, linear MMD^2, and top 10 divergent
+    latent dimensions.
+
+    Args:
+        bbox_a: First region [min_lon, min_lat, max_lon, max_lat] (optional if location_a given).
+        bbox_b: Second region [min_lon, min_lat, max_lon, max_lat] (optional if location_b given).
+        location_a: Natural language name for region A (buffered by radius_deg if bbox_a omitted).
+        location_b: Natural language name for region B (buffered by radius_deg if bbox_b omitted).
+        radius_deg: Half-width buffer in degrees when building bbox from location names (default 0.5).
+        source_path: Optional local GeoTIFF path or HTTP URL override.
+
+    Returns:
+        JSON string with per-region stats, divergence metrics, top divergent dimensions, and provenance.
+    """
+    try:
+        r = max(0.125, float(radius_deg))
+        if bbox_a is not None:
+            resolved_a = list(bbox_a)
+            lbl_a = location_a.strip() if location_a and location_a.strip() else "Region A"
+        else:
+            lon_a, lat_a, lbl_a = _resolve_point_or_location(location=location_a)
+            resolved_a = [
+                max(-180.0, lon_a - r),
+                max(-90.0, lat_a - r),
+                min(180.0, lon_a + r),
+                min(90.0, lat_a + r),
+            ]
+
+        if bbox_b is not None:
+            resolved_b = list(bbox_b)
+            lbl_b = location_b.strip() if location_b and location_b.strip() else "Region B"
+        else:
+            lon_b, lat_b, lbl_b = _resolve_point_or_location(location=location_b)
+            resolved_b = [
+                max(-180.0, lon_b - r),
+                max(-90.0, lat_b - r),
+                min(180.0, lon_b + r),
+                min(90.0, lat_b + r),
+            ]
+
+        client = _CopernicusEmbedClient(source=source_path)
+        payload = _compare_copernicus_regions(
+            client=client,
+            bbox_a=resolved_a,
+            bbox_b=resolved_b,
+            label_a=lbl_a,
+            label_b=lbl_b,
+        )
+        return json.dumps(payload, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Copernicus region comparison failed: {exc}"})
 
 
 

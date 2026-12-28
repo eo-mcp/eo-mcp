@@ -531,6 +531,20 @@ Traditional GIS downloads entire satellite scenes (often 800MB to 1.5GB) before 
 
 ---
 
+## Copernicus-FM / Copernicus-Embed Foundation Model Tools (CC-BY-4.0)
+
+`eo-mcp` integrates the open **Copernicus-Embed-025deg** global 768-D foundation model embedding map (`embed_map_310k.tif`, `721 x 1440 x 768` float32, 0.25-deg ERA5-aligned `EPSG:4326` grid) released under the EU Horizon Europe **ThinkingEarth** project (EUSPA Grant Agreement `101130544`) by TUM `zhu-xlab` (`CC-BY-4.0`).
+
+- **Zero PyTorch, Zero GPU, Zero C-Extensions**: Streams only the single intersecting DEFLATE/Predictor=3 GeoTIFF tile over HTTP 206 byte-range requests with atomic local disk caching (`~/.cache/eo-mcp/copernicus_embed/` or `EO_COPERNICUS_EMBED_CACHE_DIR`).
+- **Four FastMCP Tools** (profile `EO_MCP_PROFILE=foundation_models` or `embeddings`):
+  - `query_copernicus_embedding`: Point or mean-pooled neighborhood lookup returning validity (ocean zero-vectors are explicitly masked, never fabricated), L2 norm, dimension stats, nearest valid cell hint, and optional 768-D vector.
+  - `find_similar_copernicus_landscapes`: Cosine-similarity analog search across a target bounding box with great-circle `min_distance_km` exclusion plus `summary`, `geojson`, `csv`, and visual map exports.
+  - `map_copernicus_embedding_structure`: Deterministic SVD PCA-RGB mapping (2nd-98th percentile stretch, transparent ocean alpha=0) and greedy farthest-cosine-seeded K-Means clustering with spherical cell area (`km^2`), GeoTIFF, GeoJSON, and interactive Leaflet HTML export.
+  - `compare_copernicus_regions`: Latent-space divergence metrics (centroid cosine similarity, L2 distance, intra-region cohesion, symmetric best-match cosine similarity, linear MMD^2, and top 10 divergent dimensions).
+- **Attribution**: Cite ThinkingEarth (Grant Agreement `101130544`), [`zhu-xlab/Copernicus-FM`](https://github.com/zhu-xlab/Copernicus-FM), and [`torchgeo/copernicus_embed`](https://huggingface.co/datasets/torchgeo/copernicus_embed) (`CC-BY-4.0`).
+
+---
+
 ## Flexible Credential Management
 
 `eo-mcp` is designed with a **zero-friction, open-first philosophy**:

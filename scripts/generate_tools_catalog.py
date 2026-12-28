@@ -43,6 +43,7 @@ CATEGORY_LABELS: Dict[str, str] = {
     "advanced": "Scripting, Auth & SQL",
     "geolibre": "GeoLibre & Interactive Maps",
     "earth_engine": "Google Earth Engine",
+    "foundation_models": "Copernicus Foundation Model Embeddings",
 }
 
 DEFAULT_VALENCIA_BBOX = [-0.42, 39.38, -0.31, 39.52]
@@ -315,6 +316,32 @@ EXAMPLE_ARGS: Dict[str, Dict[str, Any]] = {
     },
     "gee_execute_code": {
         "code": "print('Earth Engine sandbox ready')",
+    },
+    "query_copernicus_embedding": {
+        "location": "Strasbourg, France",
+        "radius_deg": 0.0,
+        "include_vector": False,
+    },
+    "find_similar_copernicus_landscapes": {
+        "reference_lon": 64.5,
+        "reference_lat": -68.75,
+        "search_bbox": [55.0, -72.0, 75.0, -64.0],
+        "top_k": 10,
+        "min_distance_km": 50.0,
+        "format": "summary",
+        "export_visuals": True,
+    },
+    "map_copernicus_embedding_structure": {
+        "bbox": [55.0, -72.0, 75.0, -64.0],
+        "n_clusters": 5,
+        "format": "summary",
+        "export_visuals": True,
+    },
+    "compare_copernicus_regions": {
+        "bbox_a": [60.0, -70.0, 66.0, -67.0],
+        "bbox_b": [68.0, -70.0, 74.0, -67.0],
+        "location_a": "Mac. Robertson Land West",
+        "location_b": "Mac. Robertson Land East",
     },
 }
 
